@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/nav.css" />
+  <link rel="stylesheet" href="/static/css/common.css" />
+  <link rel="stylesheet" href="/static/css/traces.css" />
+  <title>Governance — talkk.ai</title>
+  <script>(function(){var t=localStorage.getItem('talkk-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <script src="/static/nav.js"></script>
+
+  <div class="trc-page">
+
+    <div class="trc-header">
+      <div>
+        <h1 class="trc-title">AI Governance</h1>
+        <p class="trc-sub">Call quality, flagged conversations, intent analysis and agent performance.</p>
+      </div>
+    </div>
+
+    <!-- ── Stat cards ── -->
+    <div class="gov-stat-grid" id="statGrid">
+      <div class="gov-stat-card"><div class="gov-stat-label">Avg Score</div><div class="gov-stat-value" id="sAvgScore">—</div><div class="gov-stat-sub" id="sAvgSub">out of 10</div></div>
+      <div class="gov-stat-card"><div class="gov-stat-label">Flagged Calls</div><div class="gov-stat-value red" id="sFlagged">—</div><div class="gov-stat-sub" id="sFlaggedSub">low score or errors</div></div>
+      <div class="gov-stat-card"><div class="gov-stat-label">Error Rate</div><div class="gov-stat-value" id="sErrRate">—</div><div class="gov-stat-sub">pipeline errors</div></div>
+      <div class="gov-stat-card"><div class="gov-stat-label">Avg Response</div><div class="gov-stat-value" id="sLatency">—</div><div class="gov-stat-sub">ms latency</div></div>
+    </div>
+
+    <!-- ── Charts row 1 ── -->
+    <div class="gov-charts-grid">
+      <div class="gov-chart-card">
+        <div class="gov-chart-title">Score Distribution</div>
+        <div class="gov-chart-wrap"><canvas id="chartScore"></canvas></div>
+      </div>
+      <div class="gov-chart-card">
+        <div class="gov-chart-title">Top Intents</div>
+        <div class="gov-chart-wrap"><canvas id="chartIntents"></canvas></div>
+      </div>
+    </div>
+
+    <!-- ── Agent performance chart ── -->
+    <div class="gov-chart-card" style="margin-bottom:20px">
+      <div class="gov-chart-title">Agent Performance (avg score)</div>
+      <div class="gov-chart-wrap tall"><canvas id="chartAgents"></canvas></div>
+    </div>
+
+    <!-- ── Avg latency breakdown ── -->
+    <div class="gov-chart-card" style="margin-bottom:24px" id="latencyCard">
+      <div class="gov-chart-title">Avg Latency Breakdown (Pipeline calls)</div>
+      <div class="gov-latency-grid" id="latencyGrid">
+        <div class="gov-latency-cell"><div class="gov-latency-val" id="lTotal">—</div><div class="gov-latency-lbl">Total</div></div>
+        <div class="gov-latency-cell"><div class="gov-latency-val" id="lStt">—</div><div class="gov-latency-lbl">STT TTFB</div></div>
+        <div class="gov-latency-cell"><div class="gov-latency-val" id="lLlm">—</div><div class="gov-latency-lbl">LLM TTFB</div></div>
+        <div class="gov-latency-cell"><div class="gov-latency-val" id="lTts">—</div><div class="gov-latency-lbl">TTS TTFB</div></div>
+      </div>
+    </div>
+
+    <!-- ── Flagged calls table ── -->
+    <div class="gov-section-title">Flagged Calls</div>
+    <div id="flaggedWrap"></div>
+
+  </div>
+
+  <!-- ── Detail modal ── -->
+  <div class="gov-modal-overlay" id="detailOverlay">
+    <div class="gov-modal">
+      <button class="gov-modal-close" onclick="closeDetail()">✕</button>
+      <h2 class="gov-modal-title" id="detailTitle">Call Detail</h2>
+      <div id="detailBody"></div>
+    </div>
+  </div>
+
+  <script src="/static/chart.min.js"></script>
+  <script>
+    let _summary = null;
+    let _flagged = [];
+    let _charts  = {};
+
+    const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
+    const NAVY   = 'rgb(19,81,126)';
+    const MUTED  = '#5a7a96';
+
+    // ── Bootstrap ────────────────────────────────────────────────
+    async function init() {
+      const [sumRes, flagRes] = await Promise.all([
+        fetch('/api/reports/governance/summary').then(r => r.json()).catch(() => null),
+        fetch('/api/reports/governance/flagged?limit=100').then(r => r.json()).catch(() => ({ calls: [] })),
+      ]);
+      _summary = sumRes;
+      _flagged = (flagRes || {}).calls || [];
+
+      renderStats();
+      renderCharts();
+      renderFlagged();
+    }
+
+    // ── Stat cards ────────────────────────────────────────────────
+    function renderStats() {
+      if (!_summary) return;
+      const s = _summary;
+
+      const scoreEl = document.getElementById('sAvgScore');
+      scoreEl.textContent = s.avg_score || '—';
+      if (s.avg_score >= 8) scoreEl.className = 'gov-stat-value green';
+      else if (s.avg_score >= 6) scoreEl.className = 'gov-stat-value orange';
+      else if (s.avg_score) scoreEl.className = 'gov-stat-value red';
+      document.getElementById('sAvgSub').textContent = `${s.scored_calls} scored calls`;
+
+      document.getElementById('sFlagged').textContent = s.flagged_count ?? '—';
+      const flagPct = s.total_completed ? Math.round((s.flagged_count / s.total_completed) * 100) : 0;
+      document.getElementById('sFlaggedSub').textContent = `${flagPct}% of completed calls`;
+
+      const errPct = Math.round((s.error_rate || 0) * 100);
+      const errEl = document.getElementById('sErrRate');
+      errEl.textContent = errPct + '%';
+      errEl.className = 'gov-stat-value' + (errPct >= 10 ? ' red' : errPct >= 5 ? ' orange' : '');
+
+      const am = s.avg_metrics || {};
+      document.getElementById('sLatency').textContent = am.avg_response_latency_ms ? am.avg_response_latency_ms + ' ms' : '—';
+
+      // Latency breakdown cells
+      document.getElementById('lTotal').textContent = am.avg_response_latency_ms ? am.avg_response_latency_ms + ' ms' : '—';
+      document.getElementById('lStt').textContent   = am.avg_stt_ttfb_ms ? am.avg_stt_ttfb_ms + ' ms' : '—';
+      document.getElementById('lLlm').textContent   = am.avg_llm_ttfb_ms ? am.avg_llm_ttfb_ms + ' ms' : '—';
+      document.getElementById('lTts').textContent   = am.avg_tts_ttfb_ms ? am.avg_tts_ttfb_ms + ' ms' : '—';
+    }
+
+    // ── Charts ────────────────────────────────────────────────────
+    function chartDefaults() {
+      const dark = isDark();
+      return {
+        textColor: dark ? '#e2e8f0' : '#0d1a26',
+        gridColor: dark ? 'rgba(255,255,255,0.07)' : 'rgba(19,81,126,0.08)',
+      };
+    }
+
+    function renderCharts() {
+      if (!_summary) return;
+      const { textColor, gridColor } = chartDefaults();
+
+      // Score distribution
+      const scoreLabels = ['1','2','3','4','5','6','7','8','9','10'];
+      const scoreColors = scoreLabels.map(l => {
+        const n = parseInt(l);
+        if (n <= 5)  return 'rgba(220,38,38,0.7)';
+        if (n <= 7)  return 'rgba(217,119,6,0.7)';
+        return 'rgba(22,163,74,0.7)';
+      });
+      _charts.score = new Chart(document.getElementById('chartScore'), {
+        type: 'bar',
+        data: {
+          labels: scoreLabels,
+          datasets: [{ data: _summary.score_distribution || [], backgroundColor: scoreColors, borderRadius: 4 }],
+        },
+        options: {
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: textColor }, grid: { color: gridColor } },
+            y: { ticks: { color: textColor, precision: 0 }, grid: { color: gridColor } },
+          },
+        },
+      });
+
+      // Top intents
+      const ic = _summary.intent_counts || {};
+      const intentEntries = Object.entries(ic).slice(0, 10);
+      _charts.intents = new Chart(document.getElementById('chartIntents'), {
+        type: 'bar',
+        data: {
+          labels: intentEntries.map(([k]) => k),
+          datasets: [{
+            data: intentEntries.map(([,v]) => v),
+            backgroundColor: 'rgba(19,81,126,0.65)',
+            borderRadius: 4,
+          }],
+        },
+        options: {
+          indexAxis: 'y',
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: textColor, precision: 0 }, grid: { color: gridColor } },
+            y: { ticks: { color: textColor } },
+          },
+        },
+      });
+
+      // Agent performance
+      const agents = _summary.agent_avg_scores || [];
+      const agentColors = agents.map(a =>
+        a.avg_score >= 8 ? 'rgba(22,163,74,0.7)' :
+        a.avg_score >= 6 ? 'rgba(217,119,6,0.7)' :
+        'rgba(220,38,38,0.7)'
+      );
+      _charts.agents = new Chart(document.getElementById('chartAgents'), {
+        type: 'bar',
+        data: {
+          labels: agents.map(a => a.agent),
+          datasets: [{
+            label: 'Avg Score',
+            data: agents.map(a => a.avg_score),
+            backgroundColor: agentColors,
+            borderRadius: 4,
+          }],
+        },
+        options: {
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: textColor }, grid: { color: gridColor } },
+            y: { min: 0, max: 10, ticks: { color: textColor }, grid: { color: gridColor } },
+          },
+        },
+      });
+    }
+
+    // ── Flagged table ─────────────────────────────────────────────
+    function renderFlagged() {
+      const wrap = document.getElementById('flaggedWrap');
+      if (!_flagged.length) {
+        wrap.innerHTML = `<div class="trc-empty"><div class="trc-empty-icon">✅</div><div class="trc-empty-title">No flagged calls</div><div class="trc-empty-sub">All completed calls have scores ≥ 6 and no pipeline errors.</div></div>`;
+        return;
+      }
+
+      const rows = _flagged.map(c => {
+        const hasScore  = c.score != null && c.score < 6;
+        const hasErrors = (c.pipeline_errors || []).length > 0;
+        const flagCls   = hasScore && hasErrors ? 'both' : hasScore ? 'low-score' : 'has-errors';
+        const flagLabel = hasScore && hasErrors ? 'Score + Errors' : hasScore ? 'Low Score' : 'Pipeline Error';
+        const scorePill = c.score != null
+          ? `<span class="score-pill ${c.score >= 8 ? 'high' : c.score >= 6 ? 'mid' : 'low'}">${c.score}</span>`
+          : `<span class="score-pill none">—</span>`;
+        const dur = c.duration_seconds != null ? fmtDur(c.duration_seconds) : '—';
+        const time = c.started_at ? fmtTime(c.started_at) : '—';
+        const sid  = c.call_sid;
+
+        return `<tr class="trc-tr gov-flag-row" onclick="openDetail('${esc(sid)}')">
+          <td class="trc-td"><span class="gov-flag-badge ${flagCls}">${flagLabel}</span></td>
+          <td class="trc-td" style="white-space:nowrap;font-size:12px">${esc(time)}</td>
+          <td class="trc-td" style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.agent_name || '—')}</td>
+          <td class="trc-td" style="text-transform:capitalize">${esc(c.direction || '—')}</td>
+          <td class="trc-td">${scorePill}</td>
+          <td class="trc-td" style="font-size:12px">${esc(dur)}</td>
+          <td class="trc-td" style="font-size:12px;color:var(--muted)">${esc((c.pipeline_errors || []).length ? c.pipeline_errors.length + ' error(s)' : '—')}</td>
+        </tr>`;
+      }).join('');
+
+      wrap.innerHTML = `
+        <div class="trc-table-wrap">
+          <table class="trc-table">
+            <thead>
+              <tr>
+                <th class="trc-th">Flag</th>
+                <th class="trc-th">Time</th>
+                <th class="trc-th">Agent</th>
+                <th class="trc-th">Direction</th>
+                <th class="trc-th">Score</th>
+                <th class="trc-th">Duration</th>
+                <th class="trc-th">Errors</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`;
+    }
+
+    // ── Detail modal ──────────────────────────────────────────────
+    function openDetail(sid) {
+      const c = _flagged.find(x => x.call_sid === sid);
+      if (!c) return;
+
+      document.getElementById('detailTitle').textContent = `Call — ${c.agent_name || sid}`;
+
+      const intentsHtml = (c.intents || []).length
+        ? `<div class="gov-intent-list">${c.intents.map(i => `<span class="gov-intent-tag">${esc(i)}</span>`).join('')}</div>`
+        : `<p style="color:var(--muted);font-size:13px;margin:0">No intents detected.</p>`;
+
+      const errHtml = (c.pipeline_errors || []).length
+        ? `<ul class="trc-error-list">${c.pipeline_errors.map(e => `<li class="trc-error-item">${esc(e)}</li>`).join('')}</ul>`
+        : `<p style="color:var(--muted);font-size:13px;margin:0">No pipeline errors.</p>`;
+
+      const scorePill = c.score != null
+        ? `<span class="score-pill ${c.score >= 8 ? 'high' : c.score >= 6 ? 'mid' : 'low'}">${c.score} / 10</span>`
+        : `<span class="score-pill none">Not scored</span>`;
+
+      document.getElementById('detailBody').innerHTML = `
+        <div class="gov-detail-grid">
+          <div class="gov-detail-row">
+            <span class="gov-detail-key">Call SID</span>
+            <span class="gov-detail-val" style="font-family:monospace;font-size:11px">${esc(sid)}</span>
+          </div>
+          <div class="gov-detail-row">
+            <span class="gov-detail-key">Time</span>
+            <span class="gov-detail-val">${esc(c.started_at ? fmtTime(c.started_at) : '—')}</span>
+          </div>
+          <div class="gov-detail-row">
+            <span class="gov-detail-key">Direction</span>
+            <span class="gov-detail-val" style="text-transform:capitalize">${esc(c.direction || '—')}</span>
+          </div>
+          <div class="gov-detail-row">
+            <span class="gov-detail-key">Duration</span>
+            <span class="gov-detail-val">${esc(c.duration_seconds != null ? fmtDur(c.duration_seconds) : '—')}</span>
+          </div>
+          <div class="gov-detail-row">
+            <span class="gov-detail-key">Engine Mode</span>
+            <span class="gov-detail-val">${esc(c.engine_mode || 'pipeline')}</span>
+          </div>
+          <div class="gov-detail-row">
+            <span class="gov-detail-key">Score</span>
+            <span class="gov-detail-val">${scorePill}</span>
+          </div>
+        </div>
+        ${c.score_reason ? `<div style="margin-bottom:14px"><div class="gov-detail-key" style="margin-bottom:4px">Score Reason</div><p style="font-size:13px;margin:0;color:var(--text);line-height:1.5">${esc(c.score_reason)}</p></div>` : ''}
+        <div style="margin-bottom:14px">
+          <div class="gov-detail-key" style="margin-bottom:6px">Detected Intents</div>
+          ${intentsHtml}
+        </div>
+        <div>
+          <div class="gov-detail-key" style="margin-bottom:6px">Pipeline Errors</div>
+          ${errHtml}
+        </div>`;
+
+      document.getElementById('detailOverlay').classList.add('open');
+    }
+
+    function closeDetail() {
+      document.getElementById('detailOverlay').classList.remove('open');
+    }
+
+    document.getElementById('detailOverlay').addEventListener('click', e => {
+      if (e.target === e.currentTarget) closeDetail();
+    });
+
+    // ── Helpers ───────────────────────────────────────────────────
+    function esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso.endsWith('Z') ? iso : iso + 'Z');
+      return d.toLocaleString(undefined, { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+    }
+
+    function fmtDur(s) {
+      if (s == null) return '—';
+      const m = Math.floor(s / 60), sec = s % 60;
+      return m ? `${m}m ${sec}s` : `${sec}s`;
+    }
+
+    init();
+  </script>
+  <script src="/static/footer.js"></script>
+  <script src="/static/auth-guard.js"></script>
+</body>
+</html>

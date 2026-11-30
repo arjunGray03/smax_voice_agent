@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/common.css" />
+  <link rel="stylesheet" href="/static/css/skills-builder.css" />
+  <title>Skills Builder — talkk.ai</title>
+  <script>(function(){var t=localStorage.getItem('talkk-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <nav>
+    <a href="/"><img id="navLogo" src="https://talkk.ai/images/talkk-logo.png" alt="talkk.ai" /></a>
+    <div class="nav-center">
+      <input id="flowNameInput" value="Untitled Skill" spellcheck="false" />
+    </div>
+    <div class="nav-right">
+      <a href="/skills" class="back">&#8592; Skills</a>
+      <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">🌙</button>
+      <button class="btn-load-nav" onclick="openLoadModal()">Load Skill</button>
+      <button class="btn-save-nav" onclick="saveFlow()">Save Skill</button>
+    </div>
+  </nav>
+
+  <div class="builder">
+    <!-- ── Palette ── -->
+    <div class="palette">
+      <div class="palette-section">Trigger</div>
+      <div class="p-node" draggable="true" data-type="trigger">
+        <div class="p-icon" style="background:#fef9c3">⚡</div>
+        <div><div>Tool Trigger</div><div class="p-desc">Entry point</div></div>
+      </div>
+
+      <div class="palette-section">Actions</div>
+      <div class="p-node" draggable="true" data-type="http">
+        <div class="p-icon" style="background:#dbeafe">🌐</div>
+        <div><div>HTTP Request</div><div class="p-desc">Call an API</div></div>
+      </div>
+      <div class="p-node" draggable="true" data-type="transform">
+        <div class="p-icon" style="background:#ede9fe">⚙</div>
+        <div><div>Transform</div><div class="p-desc">Reshape data</div></div>
+      </div>
+      <div class="p-node" draggable="true" data-type="setvar">
+        <div class="p-icon" style="background:#fce7f3">📌</div>
+        <div><div>Set Variable</div><div class="p-desc">Store a value</div></div>
+      </div>
+
+      <div class="palette-section">Logic</div>
+      <div class="p-node" draggable="true" data-type="condition">
+        <div class="p-icon" style="background:#fef3c7">◇</div>
+        <div><div>Condition</div><div class="p-desc">Branch logic</div></div>
+      </div>
+
+      <div class="palette-section">Output</div>
+      <div class="p-node" draggable="true" data-type="respond">
+        <div class="p-icon" style="background:#d1fae5">↩</div>
+        <div><div>Respond to AI</div><div class="p-desc">Return result</div></div>
+      </div>
+    </div>
+
+    <!-- ── Canvas ── -->
+    <div class="canvas-wrap" id="canvasWrap">
+      <div class="cv-toolbar">
+        <button class="cv-btn" onclick="autoLayout()">Auto Layout</button>
+        <button class="cv-btn" onclick="clearAll()">Clear</button>
+      </div>
+      <div id="canvas">
+        <svg id="svg-layer" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrowhead" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+              <polygon points="0 0, 7 3.5, 0 7" fill="var(--navy)" opacity="0.75" />
+            </marker>
+            <marker id="arrowhead-dark" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+              <polygon points="0 0, 7 3.5, 0 7" fill="#60a5fa" opacity="0.75" />
+            </marker>
+          </defs>
+          <g id="edges-g"></g>
+          <path id="pending-path" class="edge-pending" d="" style="display:none" />
+        </svg>
+      </div>
+    </div>
+
+    <!-- ── Properties ── -->
+    <div class="props" id="propsPanel">
+      <div class="props-head" id="propsHead">
+        <span>Properties</span>
+      </div>
+      <div class="props-empty" id="propsEmpty">
+        <div class="props-empty-icon">◻</div>
+        <div class="props-empty-text">Select a node to configure it</div>
+      </div>
+      <div class="props-body" id="propsBody" style="display:none"></div>
+      <div class="props-footer" id="propsFooter" style="display:none">
+        <button class="btn-delete-node" onclick="deleteSelected()">Delete Node</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ─── State ───────────────────────────────────────────────────────────────
+    let nodes = [], edges = [], selectedId = null, uid = 1;
+    let dragging = null;      // { nodeId, ox, oy }
+    let connecting = null;    // { nodeId, portId, sx, sy }
+    let dropType = null;
+
+    // ─── Node definitions ────────────────────────────────────────────────────
+    const DEFS = {
+      trigger: {
+        label: 'Tool Trigger', icon: '⚡', iconBg: '#fef9c3',
+        summary: n => n.data.toolName || 'Define tool name & parameters',
+        inputs: [], outputs: ['out'],
+        fields: [
+          { key: 'toolName',    label: 'Tool Name',    type: 'text',     ph: 'e.g. get_order_status' },
+          { key: 'description', label: 'Description',  type: 'textarea', ph: 'What this tool does — used by the AI to decide when to call it.' },
+          { key: 'params',      label: 'Parameters',   type: 'params' },
+        ],
+      },
+      http: {
+        label: 'HTTP Request', icon: '🌐', iconBg: '#dbeafe',
+        summary: n => [n.data.method, n.data.url].filter(Boolean).join(' ') || 'Configure request',
+        inputs: ['in'], outputs: ['success', 'error'],
+        fields: [
+          { key: 'method',  label: 'Method',           type: 'select',   opts: ['GET','POST','PUT','PATCH','DELETE'] },
+          { key: 'url',     label: 'URL',               type: 'text',     ph: 'https://api.example.com/endpoint' },
+          { key: 'headers', label: 'Headers (JSON)',    type: 'textarea', ph: '{"Authorization": "Bearer {{token}}"}',  hint: 'Use {{variable}} for dynamic values' },
+          { key: 'body',    label: 'Body (JSON)',       type: 'textarea', ph: '{"id": "{{params.orderId}}"}' },
+        ],
+      },
+      transform: {
+        label: 'Transform', icon: '⚙', iconBg: '#ede9fe',
+        summary: n => n.data.label || 'Extract or reshape data',
+        inputs: ['in'], outputs: ['out'],
+        fields: [
+          { key: 'label',      label: 'Label',          type: 'text',     ph: 'e.g. Parse response' },
+          { key: 'expression', label: 'Expression (Python)', type: 'textarea', ph: 'return {"name": data["user"]["name"], "status": data["order"]["status"]}', hint: 'Return the transformed object. Use `data` (dict). Python syntax — use dict["key"] not dot notation.' },
+        ],
+      },
+      setvar: {
+        label: 'Set Variable', icon: '📌', iconBg: '#fce7f3',
+        summary: n => n.data.varName ? `${n.data.varName} = …` : 'Define a variable',
+        inputs: ['in'], outputs: ['out'],
+        fields: [
+          { key: 'varName', label: 'Variable Name', type: 'text',     ph: 'orderStatus' },
+          { key: 'value',   label: 'Value',          type: 'text',     ph: '{{data.status}}' },
+        ],
+      },
+      condition: {
+        label: 'Condition', icon: '◇', iconBg: '#fef3c7',
+        summary: n => n.data.expression || 'Define condition',
+        inputs: ['in'], outputs: ['true', 'false'],
+        fields: [
+          { key: 'expression', label: 'Condition (Python)', type: 'textarea', ph: 'return data.get("status") == "success"', hint: 'Return true or false. Use `data` (dict) and `params` (dict). Python syntax — use == not ===.' },
+        ],
+      },
+      respond: {
+        label: 'Respond to AI', icon: '↩', iconBg: '#d1fae5',
+        summary: n => n.data.template || 'Set response template',
+        inputs: ['in'], outputs: [],
+        fields: [
+          { key: 'template', label: 'Response Template', type: 'textarea', ph: 'Order {{params.orderId}} status is {{data.status}}.', hint: 'This text is spoken back to the caller via the AI.' },
+        ],
+      },
+    };
+
+    // ─── Create & render node ─────────────────────────────────────────────────
+    function createNode(type, x, y) {
+      const def = DEFS[type];
+      if (!def) return;
+      const id = 'n' + (uid++);
+      const node = { id, type, x, y, data: type === 'trigger' ? { params: [] } : {} };
+      nodes.push(node);
+      mountNode(node);
+      selectNode(id);
+      return node;
+    }
+
+    function mountNode(node) {
+      const def = DEFS[node.type];
+      const el = document.createElement('div');
+      el.className = 'node';
+      el.id = 'node-' + node.id;
+      el.style.left = node.x + 'px';
+      el.style.top  = node.y + 'px';
+
+      // Head (drag handle)
+      const head = document.createElement('div');
+      head.className = 'node-head';
+      head.innerHTML = `<div class="node-icon-wrap" style="background:${def.iconBg}">${def.icon}</div>
+                        <div class="node-title">${def.label}</div>`;
+      head.addEventListener('mousedown', e => startDrag(e, node.id));
+      el.appendChild(head);
+
+      // Body summary
+      const body = document.createElement('div');
+      body.className = 'node-body';
+      body.id = 'nbody-' + node.id;
+      body.textContent = def.summary(node);
+      el.appendChild(body);
+
+      // Input ports
+      def.inputs.forEach((pid, i) => {
+        const port = makePort(node.id, pid, false, def.inputs.length, i);
+        el.appendChild(port);
+      });
+
+      // Output ports
+      def.outputs.forEach((pid, i) => {
+        const port = makePort(node.id, pid, true, def.outputs.length, i);
+        el.appendChild(port);
+      });
+
+      el.addEventListener('click', e => { e.stopPropagation(); selectNode(node.id); });
+      document.getElementById('canvas').appendChild(el);
+    }
+
+    function makePort(nodeId, portId, isOutput, total, idx) {
+      const port = document.createElement('div');
+      port.className = 'port ' + (isOutput ? 'output-port' : 'input-port');
+      port.dataset.nodeId = nodeId;
+      port.dataset.portId = portId;
+      port.dataset.isOutput = isOutput ? '1' : '0';
+
+      // vertical position: evenly spaced, referenced later via getBoundingClientRect
+      const pct = (idx + 1) / (total + 1);
+      port.style.top = `calc(${pct * 100}% - 7px)`;
+
+      if (portId !== 'in' && portId !== 'out') {
+        const lbl = document.createElement('span');
+        lbl.className = 'port-label';
+        lbl.textContent = portId;
+        port.appendChild(lbl);
+      }
+
+      port.addEventListener('mousedown', e => {
+        e.stopPropagation();
+        if (isOutput) startConnect(e, nodeId, portId);
+        else tryEndConnect(nodeId, portId);
+      });
+      return port;
+    }
+
+    function updateBody(nodeId) {
+      const node = nodes.find(n => n.id === nodeId);
+      if (!node) return;
+      const el = document.getElementById('nbody-' + nodeId);
+      if (el) el.textContent = DEFS[node.type].summary(node);
+    }
+
+    // ─── Selection ────────────────────────────────────────────────────────────
+    function selectNode(id) {
+      document.querySelectorAll('.node.selected').forEach(n => n.classList.remove('selected'));
+      selectedId = id;
+      if (id) {
+        document.getElementById('node-' + id)?.classList.add('selected');
+        renderProps(id);
+      } else {
+        showEmptyProps();
+      }
+    }
+
+    function showEmptyProps() {
+      document.getElementById('propsEmpty').style.display  = 'flex';
+      document.getElementById('propsBody').style.display   = 'none';
+      document.getElementById('propsFooter').style.display = 'none';
+      document.getElementById('propsHead').innerHTML       = '<span>Properties</span>';
+    }
+
+    function renderProps(nodeId) {
+      const node = nodes.find(n => n.id === nodeId);
+      if (!node) return;
+      const def = DEFS[node.type];
+
+      document.getElementById('propsEmpty').style.display  = 'none';
+      document.getElementById('propsBody').style.display   = 'flex';
+      document.getElementById('propsFooter').style.display = 'block';
+      document.getElementById('propsHead').innerHTML =
+        `<div class="props-head-icon" style="background:${def.iconBg}">${def.icon}</div><span>${def.label}</span>`;
+
+      const body = document.getElementById('propsBody');
+      body.innerHTML = '';
+
+      def.fields.forEach(f => {
+        const wrap = document.createElement('div');
+        wrap.className = 'prop-field';
+
+        const lbl = document.createElement('div');
+        lbl.className = 'prop-label';
+        lbl.textContent = f.label;
+        wrap.appendChild(lbl);
+
+        if (f.hint) {
+          const h = document.createElement('div');
+          h.className = 'prop-hint';
+          h.textContent = f.hint;
+          wrap.appendChild(h);
+        }
+
+        if (f.type === 'text') {
+          const inp = document.createElement('input');
+          inp.className = 'prop-input';
+          inp.placeholder = f.ph || '';
+          inp.value = node.data[f.key] || '';
+          inp.addEventListener('input', () => { node.data[f.key] = inp.value; updateBody(nodeId); });
+          wrap.appendChild(inp);
+
+        } else if (f.type === 'textarea') {
+          const ta = document.createElement('textarea');
+          ta.className = 'prop-textarea';
+          ta.placeholder = f.ph || '';
+          ta.value = node.data[f.key] || '';
+          ta.addEventListener('input', () => { node.data[f.key] = ta.value; updateBody(nodeId); });
+          wrap.appendChild(ta);
+
+        } else if (f.type === 'select') {
+          const sel = document.createElement('select');
+          sel.className = 'prop-select';
+          f.opts.forEach(o => {
+            const opt = document.createElement('option');
+            opt.value = o; opt.textContent = o;
+            if ((node.data[f.key] || f.opts[0]) === o) opt.selected = true;
+            sel.appendChild(opt);
+          });
+          if (!node.data[f.key]) node.data[f.key] = f.opts[0];
+          sel.addEventListener('change', () => { node.data[f.key] = sel.value; updateBody(nodeId); });
+          wrap.appendChild(sel);
+
+        } else if (f.type === 'params') {
+          wrap.appendChild(buildParamsEditor(node));
+        }
+
+        body.appendChild(wrap);
+      });
+    }
+
+    function buildParamsEditor(node) {
+      if (!node.data.params) node.data.params = [];
+      const root = document.createElement('div');
+
+      function rebuild() {
+        root.innerHTML = '';
+        if (node.data.params.length) {
+          const hdr = document.createElement('div');
+          hdr.className = 'param-header';
+          hdr.innerHTML = '<span class="param-header-label">Name</span><span class="param-header-label">Type</span><span></span>';
+          root.appendChild(hdr);
+        }
+        node.data.params.forEach((p, i) => {
+          const row = document.createElement('div');
+          row.className = 'param-row';
+
+          const nameInp = document.createElement('input');
+          nameInp.className = 'prop-input'; nameInp.placeholder = 'param_name';
+          nameInp.value = p.name || '';
+          nameInp.addEventListener('input', () => { node.data.params[i].name = nameInp.value; });
+
+          const typeInp = document.createElement('input');
+          typeInp.className = 'prop-input'; typeInp.placeholder = 'string';
+          typeInp.value = p.type || 'string';
+          typeInp.addEventListener('input', () => { node.data.params[i].type = typeInp.value; });
+
+          const del = document.createElement('button');
+          del.className = 'btn-del'; del.textContent = '×';
+          del.onclick = () => { node.data.params.splice(i, 1); rebuild(); };
+
+          row.appendChild(nameInp); row.appendChild(typeInp); row.appendChild(del);
+          root.appendChild(row);
+        });
+
+        const add = document.createElement('button');
+        add.className = 'btn-add-row'; add.textContent = '+ Add Parameter';
+        add.onclick = () => { node.data.params.push({ name: '', type: 'string' }); rebuild(); };
+        root.appendChild(add);
+      }
+      rebuild();
+      return root;
+    }
+
+    // ─── Drag nodes ───────────────────────────────────────────────────────────
+    function startDrag(e, nodeId) {
+      e.preventDefault();
+      const node = nodes.find(n => n.id === nodeId);
+      const rect = document.getElementById('canvasWrap').getBoundingClientRect();
+      dragging = { nodeId, ox: e.clientX - rect.left - node.x, oy: e.clientY - rect.top - node.y };
+      selectNode(nodeId);
+    }
+
+    document.addEventListener('mousemove', e => {
+      if (dragging) {
+        const rect = document.getElementById('canvasWrap').getBoundingClientRect();
+        const node = nodes.find(n => n.id === dragging.nodeId);
+        node.x = Math.max(0, e.clientX - rect.left - dragging.ox);
+        node.y = Math.max(0, e.clientY - rect.top  - dragging.oy);
+        const el = document.getElementById('node-' + node.id);
+        el.style.left = node.x + 'px';
+        el.style.top  = node.y + 'px';
+        redrawEdges();
+      }
+      if (connecting) movePending(e);
+    });
+
+    document.addEventListener('mouseup', e => {
+      dragging = null;
+      if (connecting && !e.target.dataset.portId) cancelConnect();
+    });
+
+    // ─── Connections ──────────────────────────────────────────────────────────
+    function portCenter(nodeId, portId, isOutput) {
+      const el = document.querySelector(`[data-node-id="${nodeId}"][data-port-id="${portId}"][data-is-output="${isOutput ? '1' : '0'}"]`);
+      if (!el) return { x: 0, y: 0 };
+      const cr = document.getElementById('canvasWrap').getBoundingClientRect();
+      const pr = el.getBoundingClientRect();
+      return { x: pr.left + pr.width / 2 - cr.left, y: pr.top + pr.height / 2 - cr.top };
+    }
+
+    function bezier(x1, y1, x2, y2) {
+      const cx = Math.abs(x2 - x1) * 0.55;
+      return `M${x1},${y1} C${x1+cx},${y1} ${x2-cx},${y2} ${x2},${y2}`;
+    }
+
+    function startConnect(e, nodeId, portId) {
+      e.preventDefault();
+      const pos = portCenter(nodeId, portId, true);
+      connecting = { nodeId, portId, sx: pos.x, sy: pos.y };
+      const pp = document.getElementById('pending-path');
+      pp.style.display = '';
+      pp.setAttribute('d', bezier(pos.x, pos.y, pos.x, pos.y));
+    }
+
+    function movePending(e) {
+      const cr = document.getElementById('canvasWrap').getBoundingClientRect();
+      const mx = e.clientX - cr.left, my = e.clientY - cr.top;
+      document.getElementById('pending-path').setAttribute('d', bezier(connecting.sx, connecting.sy, mx, my));
+    }
+
+    function tryEndConnect(nodeId, portId) {
+      if (!connecting) return;
+      if (connecting.nodeId === nodeId) { cancelConnect(); return; }
+      if (!edges.find(e => e.from === connecting.nodeId && e.fp === connecting.portId && e.to === nodeId && e.tp === portId)) {
+        edges.push({ id: 'e' + (uid++), from: connecting.nodeId, fp: connecting.portId, to: nodeId, tp: portId });
+        redrawEdges();
+        markPortFilled(connecting.nodeId, connecting.portId, true);
+        markPortFilled(nodeId, portId, false);
+      }
+      cancelConnect();
+    }
+
+    function cancelConnect() {
+      connecting = null;
+      document.getElementById('pending-path').style.display = 'none';
+    }
+
+    function markPortFilled(nodeId, portId, isOutput) {
+      const el = document.querySelector(`[data-node-id="${nodeId}"][data-port-id="${portId}"][data-is-output="${isOutput ? '1' : '0'}"]`);
+      if (el) el.classList.add('filled');
+    }
+
+    function redrawEdges() {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const marker = dark ? 'url(#arrowhead-dark)' : 'url(#arrowhead)';
+      const g = document.getElementById('edges-g');
+      g.innerHTML = '';
+      edges.forEach(edge => {
+        const from = portCenter(edge.from, edge.fp, true);
+        const to   = portCenter(edge.to, edge.tp, false);
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('class', 'edge');
+        path.setAttribute('d', bezier(from.x, from.y, to.x, to.y));
+        path.setAttribute('marker-end', marker);
+        path.addEventListener('click', () => {
+          if (confirm('Remove this connection?')) {
+            edges = edges.filter(e => e.id !== edge.id);
+            redrawEdges();
+          }
+        });
+        g.appendChild(path);
+      });
+    }
+
+    // ─── Palette drag-drop ────────────────────────────────────────────────────
+    document.querySelectorAll('.p-node').forEach(el => {
+      el.addEventListener('dragstart', e => {
+        dropType = el.dataset.type;
+        e.dataTransfer.effectAllowed = 'copy';
+      });
+    });
+
+    const cw = document.getElementById('canvasWrap');
+    cw.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+    cw.addEventListener('drop', e => {
+      e.preventDefault();
+      if (!dropType) return;
+      const r = cw.getBoundingClientRect();
+      createNode(dropType, e.clientX - r.left - 105, e.clientY - r.top - 40);
+      dropType = null;
+    });
+    cw.addEventListener('click', e => {
+      if (e.target === cw || e.target.id === 'canvas' || e.target.id === 'svg-layer') selectNode(null);
+    });
+
+    // ─── Actions ─────────────────────────────────────────────────────────────
+    function deleteSelected() {
+      if (!selectedId) return;
+      if (!confirm('Delete this node?')) return;
+      edges = edges.filter(e => e.from !== selectedId && e.to !== selectedId);
+      document.getElementById('node-' + selectedId)?.remove();
+      nodes = nodes.filter(n => n.id !== selectedId);
+      selectedId = null;
+      showEmptyProps();
+      redrawEdges();
+    }
+
+    function autoLayout() {
+      const cols = 3, colW = 300, rowH = 160, padX = 60, padY = 60;
+      nodes.forEach((node, i) => {
+        node.x = padX + (i % cols) * colW;
+        node.y = padY + Math.floor(i / cols) * rowH;
+        const el = document.getElementById('node-' + node.id);
+        if (el) { el.style.left = node.x + 'px'; el.style.top = node.y + 'px'; }
+      });
+      redrawEdges();
+    }
+
+    // clearAll is defined above (with silent param)
+
+    let currentSkillId = null;
+
+    async function saveFlow() {
+      const name = document.getElementById('flowNameInput').value.trim() || 'Untitled Skill';
+      const btn = document.querySelector('.btn-save-nav');
+
+      // Validate trigger tool name is unique across all skills
+      const triggerNode = nodes.find(n => n.type === 'trigger');
+      const toolName = triggerNode && triggerNode.data && triggerNode.data.toolName;
+      if (toolName) {
+        if (toolName === 'end_call') {
+          alert('Tool name "end_call" is reserved. Please choose a different name.');
+          return;
+        }
+        try {
+          const existing = await (await fetch('/api/skills')).json();
+          const conflict = existing.find(s => {
+            if (currentSkillId && s._id === currentSkillId) return false; // editing same skill — ok
+            const t = (s.nodes || []).find(n => n.type === 'trigger');
+            return t && t.data && t.data.toolName === toolName;
+          });
+          if (conflict) {
+            alert(`Tool name "${toolName}" is already used by skill "${conflict.name}". Each skill must have a unique tool name.`);
+            return;
+          }
+        } catch { /* non-blocking — proceed if check fails */ }
+      }
+
+      const body = { name, nodes: nodes.map(({id,type,x,y,data}) => ({id,type,x,y,data})), edges };
+      btn.textContent = 'Saving…'; btn.disabled = true;
+      try {
+        const url = currentSkillId ? `/api/skills/${currentSkillId}` : '/api/skills';
+        const method = currentSkillId ? 'PUT' : 'POST';
+        const r = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+        if (!r.ok) { alert('Save failed: ' + r.status); return; }
+        const data = await r.json();
+        currentSkillId = data._id;
+        btn.textContent = 'Saved!';
+        setTimeout(() => { btn.textContent = 'Save Skill'; }, 1800);
+      } catch (e) {
+        alert('Save error: ' + e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function openLoadModal() {
+      const skills = await (await fetch('/api/skills')).json();
+      if (!skills.length) { alert('No saved skills yet.'); return; }
+      const names = skills.map((s, i) => `${i+1}. ${s.name}`).join('\n');
+      const idx = prompt(`Choose a skill to load:\n\n${names}\n\nEnter number:`);
+      if (!idx) return;
+      const skill = skills[parseInt(idx) - 1];
+      if (!skill) { alert('Invalid selection.'); return; }
+      loadSkill(skill);
+    }
+
+    function loadSkill(skill) {
+      clearAll(true);
+      currentSkillId = skill._id;
+      document.getElementById('flowNameInput').value = skill.name || 'Untitled Skill';
+      // Restore nodes
+      (skill.nodes || []).forEach(n => {
+        const node = { id: n.id, type: n.type, x: n.x, y: n.y, data: n.data || {} };
+        nodes.push(node);
+        mountNode(node);
+        // Bump uid past existing ids
+        const num = parseInt(n.id.replace('n', ''));
+        if (!isNaN(num) && num >= uid) uid = num + 1;
+      });
+      edges = skill.edges || [];
+      redrawEdges();
+    }
+
+    function clearAll(silent = false) {
+      if (!silent && nodes.length && !confirm('Clear all nodes and connections?')) return;
+      nodes.forEach(n => document.getElementById('node-' + n.id)?.remove());
+      nodes = []; edges = [];
+      document.getElementById('edges-g').innerHTML = '';
+      selectedId = null;
+      currentSkillId = null;
+      showEmptyProps();
+    }
+
+    // ─── Auto-load from ?id= ─────────────────────────────────────────────────
+    (async function() {
+      const id = new URLSearchParams(location.search).get('id');
+      if (!id) return;
+      try {
+        const r = await fetch('/api/skills/' + id);
+        if (r.ok) loadSkill(await r.json());
+      } catch {}
+    })();
+
+    // ─── Theme ────────────────────────────────────────────────────────────────
+    (function () {
+      const logos = { light: 'https://talkk.ai/images/talkk-logo.png', dark: 'https://talkk.ai/images/talkk-logo-white.png' };
+      const icons = { light: '🌙', dark: '☀️' };
+      function apply(t) {
+        document.getElementById('navLogo').src = logos[t];
+        document.getElementById('themeBtn').textContent = icons[t];
+        redrawEdges(); // update arrow colour
+      }
+      apply(document.documentElement.getAttribute('data-theme') || 'light');
+      window.toggleTheme = function () {
+        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        localStorage.setItem('talkk-theme', next);
+        apply(next);
+      };
+    })();
+  </script>
+  <script src="/static/auth-guard.js"></script>
+</body>
+</html>

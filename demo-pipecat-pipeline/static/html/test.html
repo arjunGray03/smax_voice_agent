@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/nav.css" />
+  <link rel="stylesheet" href="/static/css/common.css" />
+  <link rel="stylesheet" href="/static/css/test.css" />
+  <title>Test Assistant — talkk.ai</title>
+  <script>(function(){var t=localStorage.getItem('talkk-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <script src="/static/nav.js"></script>
+
+  <div class="split-app">
+
+    <!-- ══════════════════════════════
+         LEFT — Agent panel
+         ══════════════════════════════ -->
+    <div class="agent-panel">
+
+      <div class="panel-header">
+        <a class="back-link" href="/agents">&#8592; Back</a>
+        <span class="panel-title">Assistants</span>
+        <a class="btn-new" href="/agents/new">+ New</a>
+      </div>
+
+      <!-- Selected agent detail -->
+      <div class="agent-detail" id="agentDetail" style="display:none">
+        <div class="detail-header">
+          <div class="detail-avatar" id="detailAvatar">A</div>
+          <div class="detail-name-wrap">
+            <div class="detail-name" id="detailName">—</div>
+            <div class="detail-engine" id="detailEngine"></div>
+          </div>
+        </div>
+
+        <div class="detail-rows" id="detailRows"></div>
+
+        <div class="detail-greeting" id="detailGreeting" style="display:none">
+          <div class="detail-row-label">Greeting</div>
+          <div class="detail-greeting-text" id="detailGreetingText"></div>
+        </div>
+
+
+<a class="btn-edit-agent" id="btnEdit" href="#">Edit Assistant &#8594;</a>
+      </div>
+
+      <!-- Agent list -->
+      <div class="agent-list-header">Select Assistant</div>
+      <div class="agent-list" id="agentList">
+        <div class="list-empty" id="agentListEmpty">
+          No assistants yet.<br/>
+          <a href="/agents/new">Create one →</a>
+        </div>
+      </div>
+      <select id="agentSelect" style="display:none" onchange="onAgentChange()"></select>
+
+    </div>
+
+    <!-- ══════════════════════════════
+         RIGHT — Test screen
+         ══════════════════════════════ -->
+    <div class="test-panel">
+
+      <div class="test-header" id="testHeader">
+        <div class="test-header-left">
+          <span class="test-header-title">Voice Test</span>
+          <span class="test-header-agent" id="testHeaderAgent"></span>
+        </div>
+        <div id="liveBadgeWrap"></div>
+      </div>
+
+      <div class="chat-messages" id="transcriptBox">
+        <div class="messages-empty" id="messagesEmpty">
+          <div class="me-icon">
+            <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="2" width="6" height="12" rx="3"/>
+              <path d="M5 10a7 7 0 0 0 14 0"/>
+              <line x1="12" y1="17" x2="12" y2="22"/>
+              <line x1="8" y1="22" x2="16" y2="22"/>
+            </svg>
+          </div>
+          <div class="me-title">Ready to test</div>
+          <div class="me-sub">Select an assistant on the left, then press the button below to start a voice conversation.</div>
+        </div>
+        <div id="transcriptLines"></div>
+      </div>
+
+      <div class="chat-footer">
+        <button class="mic-btn" id="micBtn" onclick="toggleBrowserCall()" aria-label="Toggle voice test">
+          <svg class="mic-icon" width="28" height="28" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2" width="6" height="12" rx="3"/>
+            <path d="M5 10a7 7 0 0 0 14 0"/>
+            <line x1="12" y1="17" x2="12" y2="22"/>
+            <line x1="8" y1="22" x2="16" y2="22"/>
+          </svg>
+        </button>
+        <span id="micLabel" class="mic-label">Start Voice Test</span>
+        <div class="mic-status" id="micStatus"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    let _agents = [];
+    let _ws = null, _audioCtx = null, _micStream = null, _worklet = null, _active = false;
+    let _playTime = 0;
+    const PLAY_SR = 16000;
+
+    // ── Agent loading ─────────────────────────────────────────────────────────
+    async function loadAgents() {
+      try { const r = await fetch('/api/agents'); _agents = await r.json(); }
+      catch { _agents = []; }
+
+      const sel   = document.getElementById('agentSelect');
+      const list  = document.getElementById('agentList');
+      const empty = document.getElementById('agentListEmpty');
+      sel.innerHTML = '';
+
+      if (!_agents.length) { empty.style.display = ''; return; }
+      empty.style.display = 'none';
+
+      _agents.forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a._id; opt.textContent = a.name;
+        sel.appendChild(opt);
+      });
+
+      list.innerHTML = '';
+      _agents.forEach(a => {
+        const isRt = (a.engine_mode || 'pipeline') === 'realtime';
+        const el = document.createElement('div');
+        el.className = 'agent-item';
+        el.dataset.id = a._id;
+        el.innerHTML = `
+          <div class="ai-avatar">${esc((a.name||'?')[0].toUpperCase())}</div>
+          <div class="ai-info">
+            <div class="ai-name">${esc(a.name||'Unnamed')}</div>
+            <div class="ai-meta">
+              <span class="ai-badge${isRt?' realtime':''}">${isRt?'Realtime':'Pipeline'}</span>
+              <span class="ai-voice">${esc(isRt ? (a.realtime_voice||'alloy') : (a.speaker||''))}</span>
+            </div>
+          </div>`;
+        el.addEventListener('click', () => selectAgent(a._id));
+        list.appendChild(el);
+      });
+
+      const params = new URLSearchParams(location.search);
+      const preId  = params.get('agent');
+      const firstId = (preId && _agents.find(a => a._id === preId)) ? preId : _agents[0]._id;
+      selectAgent(firstId);
+    }
+
+    function selectAgent(id) {
+      document.getElementById('agentSelect').value = id;
+      document.querySelectorAll('.agent-item').forEach(el =>
+        el.classList.toggle('active', el.dataset.id === id));
+      onAgentChange();
+    }
+
+    function onAgentChange() {
+      const id    = document.getElementById('agentSelect').value;
+      const agent = _agents.find(a => a._id === id);
+      const detail = document.getElementById('agentDetail');
+
+      // right-panel header
+      const agentLabel = document.getElementById('testHeaderAgent');
+      if (agentLabel) agentLabel.textContent = agent ? agent.name : '';
+
+      if (!agent) { detail.style.display = 'none'; return; }
+
+      const isRt = (agent.engine_mode || 'pipeline') === 'realtime';
+
+      // avatar / name / engine
+      document.getElementById('detailAvatar').textContent = (agent.name||'?')[0].toUpperCase();
+      document.getElementById('detailName').textContent   = agent.name || 'Unnamed';
+      const engEl = document.getElementById('detailEngine');
+      engEl.innerHTML = `<span class="ai-badge${isRt?' realtime':''}">${isRt?'Realtime':'Pipeline'}</span>`;
+
+      // config rows
+      const rowsEl = document.getElementById('detailRows');
+      let html = '';
+      if (isRt) {
+        html += drow('Model',    agent.realtime_model  || 'gpt-realtime-2');
+        html += drow('Voice',    agent.realtime_voice  || 'alloy');
+        html += drow('Language', agent.language        || 'auto-detect');
+      } else {
+        html += drow('LLM',      (agent.llm_provider||'openai') + (agent.llm_model ? ' / '+agent.llm_model : ''));
+        html += drow('STT',      agent.stt_provider    || '—');
+        html += drow('TTS',      agent.tts_provider    || '—');
+        html += drow('Voice',    agent.speaker         || '—');
+        html += drow('Language', agent.language        || 'auto-detect');
+      }
+      rowsEl.innerHTML = html;
+
+      // greeting
+      const greetWrap = document.getElementById('detailGreeting');
+      const greetText = document.getElementById('detailGreetingText');
+      if (agent.greeting) {
+        greetText.textContent = '"' + agent.greeting + '"';
+        greetWrap.style.display = '';
+      } else { greetWrap.style.display = 'none'; }
+
+      // edit link
+      document.getElementById('btnEdit').href = `/agents/${esc(id)}/edit`;
+
+      detail.style.display = '';
+    }
+
+    function drow(k, v) {
+      return `<div class="drow"><span class="drow-key">${esc(k)}</span><span class="drow-val">${esc(v)}</span></div>`;
+    }
+
+    // ── Voice test ────────────────────────────────────────────────────────────
+    async function toggleBrowserCall() {
+      if (_active) stopBrowserCall(); else await startBrowserCall();
+    }
+
+    async function startBrowserCall() {
+      const agentId = document.getElementById('agentSelect').value;
+      if (!agentId) { setMicStatus('error', 'Select an assistant first.'); return; }
+
+      setMicStatus('info', 'Requesting microphone…');
+      try {
+        _micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false,
+        });
+      } catch (err) { setMicStatus('error', `Mic denied: ${err.message}`); return; }
+
+      _audioCtx = new AudioContext({ sampleRate: 48000 });
+      await _audioCtx.audioWorklet.addModule('/static/js/audio-processor.js');
+      const src = _audioCtx.createMediaStreamSource(_micStream);
+      _worklet   = new AudioWorkletNode(_audioCtx, 'mic-processor');
+      src.connect(_worklet);
+
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      _ws = new WebSocket(`${proto}//${location.host}/ws/browser-test?agent_id=${encodeURIComponent(agentId)}`);
+      _ws.binaryType = 'arraybuffer';
+
+      _ws.onopen = () => {
+        _active = true; _playTime = 0;
+        updateMicBtn(true);
+        setMicStatus('active', '🔴 Live — speak now');
+        showTranscript(true);
+        setLive(true);
+        _worklet.port.onmessage = e => { if (_ws?.readyState === 1) _ws.send(e.data); };
+      };
+      _ws.onmessage = e => {
+        if (e.data instanceof ArrayBuffer) schedulePCM(e.data);
+        else { try { const m = JSON.parse(e.data); if (m.type==='transcript') addLine(m.role, m.text); } catch {} }
+      };
+      _ws.onclose = () => { if (_active) { setMicStatus('', 'Session ended.'); stopBrowserCall(false); } };
+      _ws.onerror = () => { setMicStatus('error', 'WebSocket error.'); stopBrowserCall(false); };
+    }
+
+    function stopBrowserCall(closeWs = true) {
+      _active = false;
+      updateMicBtn(false);
+      setLive(false);
+      if (_worklet)   { _worklet.port.onmessage = null; _worklet.disconnect(); _worklet = null; }
+      if (_micStream) { _micStream.getTracks().forEach(t => t.stop()); _micStream = null; }
+      if (_audioCtx)  { _audioCtx.close(); _audioCtx = null; }
+      if (closeWs && _ws?.readyState < 2) _ws.close();
+      _ws = null; _playTime = 0;
+      if (closeWs) setMicStatus('', 'Session stopped.');
+    }
+
+    function schedulePCM(buf) {
+      if (!_audioCtx) return;
+      const i16 = new Int16Array(buf);
+      const f32 = new Float32Array(i16.length);
+      for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / (i16[i] < 0 ? 0x8000 : 0x7fff);
+      const ab = _audioCtx.createBuffer(1, f32.length, PLAY_SR);
+      ab.getChannelData(0).set(f32);
+      const s = _audioCtx.createBufferSource();
+      s.buffer = ab; s.connect(_audioCtx.destination);
+      const now = _audioCtx.currentTime;
+      const at  = Math.max(now + 0.02, _playTime);
+      s.start(at); _playTime = at + ab.duration;
+    }
+
+    // ── UI helpers ────────────────────────────────────────────────────────────
+    function updateMicBtn(active) {
+      document.getElementById('micBtn').classList.toggle('active', active);
+      document.getElementById('micLabel').textContent = active ? 'Stop' : 'Start Voice Test';
+    }
+
+    function setMicStatus(type, msg) {
+      const el = document.getElementById('micStatus');
+      el.className = 'mic-status' + (type ? ' ' + type : '');
+      el.textContent = msg;
+    }
+
+    function showTranscript(show) {
+      const e = document.getElementById('messagesEmpty');
+      if (e) e.style.display = show ? 'none' : '';
+    }
+
+    function setLive(live) {
+      const wrap = document.getElementById('liveBadgeWrap');
+      if (!wrap) return;
+      if (live) {
+        wrap.innerHTML = '<div class="live-badge"><span class="live-dot"></span><span class="live-text">Live</span></div>';
+      } else {
+        wrap.innerHTML = '';
+      }
+    }
+
+    function addLine(role, text) {
+      const box  = document.getElementById('transcriptLines');
+      const line = document.createElement('div');
+      line.className = 'tline tline-' + role;
+      line.innerHTML = `<span class="tline-role">${role==='bot'?'Bot':'You'}</span> ${esc(text)}`;
+      box.appendChild(line);
+      document.getElementById('transcriptBox').scrollTop = 99999;
+    }
+
+    function esc(s) {
+      return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    loadAgents();
+  </script>
+  <script src="/static/auth-guard.js"></script>
+</body>
+</html>

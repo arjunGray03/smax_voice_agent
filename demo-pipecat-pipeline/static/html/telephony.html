@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/nav.css" />
+  <link rel="stylesheet" href="/static/css/common.css" />
+  <link rel="stylesheet" href="/static/css/telephony.css" />
+  <title>Telephony — talkk.ai</title>
+  <script>(function(){var t=localStorage.getItem('talkk-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <script src="/static/nav.js"></script>
+
+  <div class="tel-page">
+
+    <!-- ── Page header ── -->
+    <div class="tel-header">
+      <div>
+        <h1 class="tel-title">Telephony</h1>
+        <p class="tel-sub">Connect and manage your telephony providers.</p>
+      </div>
+      <button class="btn-add-integration" onclick="openAddModal()">+ Add Integration</button>
+    </div>
+
+    <!-- ── Integration list ── -->
+    <div id="integrationList"></div>
+
+    <!-- ════════════════════════════════
+         ADD INTEGRATION MODAL
+         ════════════════════════════════ -->
+    <div class="modal-overlay" id="addModalOverlay">
+      <div class="modal">
+
+        <div id="stepPick">
+          <div class="modal-header">
+            <div>
+              <h2 class="modal-title">Add Integration</h2>
+              <p class="modal-subtitle">Choose a telephony provider to connect.</p>
+            </div>
+            <button class="btn-modal-close" onclick="closeAddModal()">✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="provider-pick-grid">
+              <div class="provider-pick-card" onclick="pickProvider('twilio',this)">
+                <div class="ppc-icon">📞</div>
+                <div class="ppc-name">Twilio</div>
+                <div class="ppc-desc">Connect using Twilio Account SID and Auth Token.</div>
+              </div>
+<div class="provider-pick-card" onclick="pickProvider('whatsapp_meta',this)">
+                <div class="ppc-icon">🟢</div>
+                <div class="ppc-name">WhatsApp (Meta)</div>
+                <div class="ppc-desc">Connect directly via Meta's WhatsApp Cloud API + Pipecat WebRTC.</div>
+              </div>
+              <div class="provider-pick-card" onclick="pickProvider('sip',this)">
+                <div class="ppc-icon">🔗</div>
+                <div class="ppc-name">SIP</div>
+                <div class="ppc-desc">Connect a SIP trunk using URI and credentials.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="stepForm" style="display:none">
+          <div class="modal-header">
+            <div>
+              <h2 class="modal-title" id="formTitle">Connect Account</h2>
+              <p class="modal-subtitle" id="formSubtitle"></p>
+            </div>
+            <button class="btn-modal-close" onclick="closeAddModal()">✕</button>
+          </div>
+          <div class="modal-body" id="formBody"></div>
+          <div class="modal-footer">
+            <button class="btn-back" onclick="goBack()">← Back</button>
+            <span class="verify-status" id="verifyStatus" style="display:none"></span>
+            <button class="btn-verify" id="btnVerify" onclick="verifyAndSave()">Verify</button>
+            <button class="btn-save"   id="btnSave"   onclick="saveSip()" style="display:none">Save &amp; Connect</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════
+         CONFIGURE NUMBER MODAL
+         ════════════════════════════════ -->
+    <div class="modal-overlay" id="cfgModalOverlay">
+      <div class="modal">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title">Configure Phone Number</h2>
+            <p class="modal-subtitle">Connect this phone number to a voice agent to start receiving calls</p>
+          </div>
+          <button class="btn-modal-close" onclick="closeCfgModal()">✕</button>
+        </div>
+        <div class="modal-body">
+          <!-- Number display row -->
+          <div class="cfg-number-row" id="cfgNumberRow"></div>
+
+          <!-- Friendly name -->
+          <div class="form-group">
+            <label class="form-label">Friendly Name (Optional)</label>
+            <input id="cfgFriendlyName" class="form-input" type="text" placeholder="e.g. Sales Line" />
+            <div class="form-hint">A display name to help you identify this phone number</div>
+          </div>
+
+          <!-- Agent select -->
+          <div class="form-group">
+            <label class="form-label">Select Voice Agent <span class="req">*</span></label>
+            <div class="select-wrap">
+              <select id="cfgAgentSelect" class="form-select">
+                <option value="">Choose an agent…</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn-back" onclick="closeCfgModal()">Cancel</button>
+          <button class="btn-save" id="btnConfigure" onclick="submitConfigure()" style="margin-left:auto">Configure</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let _providers  = [];
+    let _agents     = [];
+    let _numCache   = {};   // uid → number data object
+    let _selProvider = '';
+    let _cfgState   = {};   // { providerId, phoneNumber, currentConfig }
+
+    // ── Bootstrap ────────────────────────────────────────────────
+    async function init() {
+      const [pr, ag] = await Promise.all([
+        fetch('/api/telephony').then(r => r.json()).catch(() => []),
+        fetch('/api/agents').then(r => r.json()).catch(() => []),
+      ]);
+      _providers = pr;
+      _agents    = ag;
+      renderList();
+    }
+
+    // ── Render provider cards ─────────────────────────────────────
+    function renderList() {
+      const el = document.getElementById('integrationList');
+      if (!_providers.length) {
+        el.innerHTML = `
+          <div class="tel-empty">
+            <div class="tel-empty-icon">🔌</div>
+            <div class="tel-empty-title">No integrations yet</div>
+            <div class="tel-empty-sub">Click "+ Add Integration" to connect your first telephony provider.</div>
+          </div>`;
+        return;
+      }
+      el.innerHTML = _providers.map(renderProviderCard).join('');
+    }
+
+    function renderProviderCard(p) {
+      const typeLabel = { twilio: 'Twilio', whatsapp_meta: 'WhatsApp (Meta)', sip: 'SIP' }[p.provider] || p.provider;
+      const nameLbl   = p.name ? ` &nbsp;<span class="provider-name-label">${esc(p.name)}</span>` : '';
+      const fpLbl     = p.fingerprint ? `<span class="provider-fp">fp:${esc(p.fingerprint)}</span>` : '';
+
+      let bodyHtml = '';
+      if (p.provider === 'twilio') {
+        bodyHtml = `<div class="provider-card-body" id="nums-${p._id}">
+          <div class="pn-loading">Loading numbers…</div>
+        </div>`;
+      } else if (p.provider === 'whatsapp_meta') {
+        const webhookUrl = p.credentials?.webhook_url || '';
+        const phoneId    = p.credentials?.phone_number_id || '—';
+        bodyHtml = `
+          <div class="provider-card-body">
+            <div class="detail-row"><span class="detail-row-key">Phone Number ID</span><span class="detail-row-val">${esc(phoneId)}</span></div>
+            ${webhookUrl ? `<div class="detail-row" style="flex-direction:column;gap:4px">
+              <span class="detail-row-key">Webhook URL</span>
+              <div style="display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:7px 10px;margin-top:2px">
+                <code style="flex:1;font-size:11px;word-break:break-all;color:var(--navy)">${esc(webhookUrl)}</code>
+                <button onclick="copyText('${esc(webhookUrl)}',this)" style="font-size:11px;font-weight:700;background:none;border:1px solid var(--border);border-radius:5px;padding:3px 8px;cursor:pointer;white-space:nowrap;color:var(--muted)">Copy</button>
+              </div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px">Paste this URL in Meta Developer Console → Webhooks → Callback URL</div>
+            </div>` : ''}
+          </div>`;
+      } else if (p.provider === 'sip') {
+        const uri  = p.credentials?.sip_trunk_uri || '—';
+        const user = p.credentials?.sip_username  || '—';
+        bodyHtml = `<div class="provider-card-body">
+          <div class="detail-row"><span class="detail-row-key">SIP Trunk URI</span><span class="detail-row-val">${esc(uri)}</span></div>
+          <div class="detail-row"><span class="detail-row-key">Username</span><span class="detail-row-val">${esc(user)}</span></div>
+        </div>`;
+      }
+
+      return `<div class="provider-card">
+        <div class="provider-card-header">
+          <span class="provider-name">${esc(typeLabel)}</span>
+          <span class="provider-type-badge ${p.provider}">${esc(typeLabel)}</span>
+          ${fpLbl}${nameLbl}
+          <span class="status-dot ${p.status}"></span>
+          <span class="status-label">${cap(p.status)}</span>
+          <span class="ph-spacer"></span>
+          <button class="btn-remove" onclick="removeProvider('${esc(p._id)}')">Remove</button>
+        </div>
+        ${bodyHtml}
+      </div>`;
+    }
+
+    async function loadNumbers(providerId, btn) {
+      const el = document.getElementById(`nums-${providerId}`);
+      if (!el) return;
+      if (btn) { btn.disabled = true; btn.classList.add('spinning'); }
+      try {
+        const nums = await fetch(`/api/telephony/${providerId}/numbers`).then(r => r.json());
+        el.innerHTML = renderNumbersSection(nums, providerId);
+      } catch {
+        el.innerHTML = '<div class="pn-loading" style="color:var(--muted)">Failed to load numbers</div>';
+      } finally {
+        if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
+      }
+    }
+
+    function renderNumbersSection(nums, providerId) {
+      const title = `<div class="pn-section-header">
+        <span class="pn-section-title">Phone Numbers${nums.length ? ` (${nums.length})` : ''}</span>
+        <button class="btn-refresh" onclick="loadNumbers('${esc(providerId)}', this)" title="Refresh">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+            <path d="M3.51 9a9 9 0 0114.36-3.36L23 10M1 14l5.13 4.36A9 9 0 0020.49 15"/>
+          </svg>
+          Refresh
+        </button>
+      </div>`;
+      if (!nums.length) return title + '<div class="pn-loading">No phone numbers found</div>';
+      const cards = nums.map(n => renderNumberCard(n, providerId)).join('');
+      return title + `<div class="pn-grid">${cards}</div>`;
+    }
+
+    function renderNumberCard(n, providerId) {
+      const num     = n.phone_number;
+      const display = n.friendly_name || num;
+      const cfgName = n.custom_friendly_name;
+      const agent   = _agents.find(a => a._id === n.agent_id);
+      const uid = num.replace(/[^0-9]/g, '');
+      _numCache[uid] = n;
+
+      // Badge
+      let badge = '';
+      if (n.ownership === 'elsewhere') {
+        badge = `<span class="pn-badge elsewhere">× In Use Elsewhere</span>`;
+      } else if (n.ownership === 'ours') {
+        badge = `<span class="pn-badge ours">✓ Connected</span>`;
+      } else {
+        badge = `<span class="pn-badge unassigned">Not Configured</span>`;
+      }
+
+      // Footer section
+      let footer = '';
+      if (n.ownership === 'elsewhere') {
+        footer = `<div class="pn-warning">
+          <div class="pn-warning-title">⚠ Used by Another Service</div>
+          <div class="pn-warning-sub">This number's webhook points to a different application.</div>
+          <div class="pn-warning-webhook">Current webhook<span class="pn-webhook-url">${esc(n.voice_url)}</span></div>
+        </div>`;
+      } else if (n.ownership === 'ours' && agent) {
+        const isRealtime = agent.engine_mode === 'realtime';
+        const modeLabel  = isRealtime ? 'Realtime' : 'Pipeline';
+        const llmLabel   = _fmtLlm(agent.llm_provider, agent.llm_model, agent.engine_mode, agent.realtime_model);
+        const langLabel  = agent.language || 'Auto-detect';
+
+        let metaRows = `<div class="pn-meta-row">
+              <span class="pn-meta-key">Model</span>
+              <span class="pn-meta-val" title="${esc(llmLabel)}">${esc(llmLabel)}</span>
+            </div>`;
+
+        if (isRealtime) {
+          const rv = agent.realtime_voice || 'alloy';
+          metaRows += `<div class="pn-meta-row">
+              <span class="pn-meta-key">Voice</span>
+              <span class="pn-meta-val" title="${esc(rv)}">${esc(rv)}</span>
+            </div>`;
+        } else {
+          const sttLabel   = _fmtProvider(agent.stt_provider);
+          const voiceLabel = _fmtVoice(agent.tts_provider, agent.speaker);
+          metaRows += `<div class="pn-meta-row">
+              <span class="pn-meta-key">STT</span>
+              <span class="pn-meta-val" title="${esc(sttLabel)}">${esc(sttLabel)}</span>
+            </div>
+            <div class="pn-meta-row">
+              <span class="pn-meta-key">Voice</span>
+              <span class="pn-meta-val" title="${esc(voiceLabel)}">${esc(voiceLabel)}</span>
+            </div>`;
+        }
+
+        metaRows += `<div class="pn-meta-row">
+              <span class="pn-meta-key">Language</span>
+              <span class="pn-meta-val" title="${esc(langLabel)}">${esc(langLabel)}</span>
+            </div>`;
+
+        footer = `<div class="pn-agent-section">
+          <div class="pn-agent-header">
+            <svg class="pn-agent-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+            <span class="pn-agent-title" title="${esc(agent.name)}">${esc(agent.name)}</span>
+            <span class="pn-agent-mode">${modeLabel}</span>
+          </div>
+          <div class="pn-agent-meta">${metaRows}</div>
+          <div class="pn-test-bar">
+            <select class="pn-country-select" id="testcc-${uid}">${_countryOptions()}</select>
+            <input class="pn-test-input" id="testnum-${uid}" type="tel" placeholder="Phone number" />
+            <button class="btn-test-call" id="testbtn-${uid}" onclick="testCall('${esc(num)}','${esc(n.agent_id || '')}','${uid}')">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 9.81 19.79 19.79 0 01.07 1.18 2 2 0 012.07 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
+              Test Call
+            </button>
+          </div>
+          ${_dynVarsHtml(uid, agent)}
+        </div>`;
+      } else if (n.ownership === 'ours' && !agent) {
+        footer = `<div class="pn-unassigned-hint">Connected — no agent found. Click ••• → Configure to assign one.</div>`;
+      } else {
+        footer = `<div class="pn-unassigned-hint">No agent assigned — click ••• → Configure to set one up.</div>`;
+      }
+
+      return `<div class="pn-card-full" id="pncard-${uid}">
+        <div class="pn-card-head">
+          <div class="pn-card-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 9.81 19.79 19.79 0 01.07 1.18 2 2 0 012.07 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/>
+            </svg>
+          </div>
+          <div class="pn-card-info">
+            <div class="pn-card-num">${esc(num)}</div>
+            <div class="pn-card-fname">${esc(cfgName || display)}</div>
+          </div>
+          <div class="pn-card-right">
+            <div class="pn-dots-wrap">
+              <button class="btn-dots" onclick="toggleMenu('${uid}',event)" title="Options">•••</button>
+              <div class="pn-dropdown" id="menu-${uid}" style="display:none">
+                <button onclick="openCfgModal('${esc(providerId)}','${esc(num)}','${uid}')">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+                  Configure
+                </button>
+                <button class="danger" onclick="removeNumber('${esc(providerId)}','${esc(num)}','${uid}')">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                  Remove
+                </button>
+              </div>
+            </div>
+            ${badge}
+          </div>
+        </div>
+        ${footer}
+      </div>`;
+    }
+
+    // ── Country dial codes ────────────────────────────────────────
+    const _COUNTRIES = [
+      ['🇮🇳','IN','+91'],['🇺🇸','US','+1'],['🇬🇧','GB','+44'],['🇦🇪','AE','+971'],
+      ['🇸🇬','SG','+65'],['🇦🇺','AU','+61'],['🇨🇦','CA','+1'],['🇩🇪','DE','+49'],
+      ['🇫🇷','FR','+33'],['🇯🇵','JP','+81'],['🇧🇷','BR','+55'],['🇿🇦','ZA','+27'],
+      ['🇳🇬','NG','+234'],['🇵🇰','PK','+92'],['🇧🇩','BD','+880'],['🇮🇩','ID','+62'],
+      ['🇵🇭','PH','+63'],['🇲🇾','MY','+60'],['🇹🇭','TH','+66'],['🇰🇷','KR','+82'],
+      ['🇳🇱','NL','+31'],['🇮🇹','IT','+39'],['🇪🇸','ES','+34'],['🇵🇹','PT','+351'],
+      ['🇸🇦','SA','+966'],['🇰🇪','KE','+254'],['🇲🇽','MX','+52'],['🇳🇿','NZ','+64'],
+    ];
+    function _countryOptions() {
+      return _COUNTRIES.map(([flag, code, dial]) =>
+        `<option value="${dial}">${flag} ${code} ${dial}</option>`
+      ).join('');
+    }
+
+    // ── Dynamic variables (LiveKit agents only) ───────────────────
+    // Auto-detects {variable_name} tokens from the agent prompt.
+    // Falls back to dynamic_variables[].default for pre-fill values.
+    function _promptVarKeys(agent) {
+      const text = [agent.prompt, agent.agent_role, agent.agent_goal].filter(Boolean).join(' ');
+      const seen = new Set();
+      const keys = [];
+      for (const m of text.matchAll(/\{(\w+)\}/g)) {
+        if (!seen.has(m[1])) { seen.add(m[1]); keys.push(m[1]); }
+      }
+      return keys;
+    }
+
+    function _dynVarsHtml(uid, agent) {
+      if (agent.engine_mode !== 'livekit') return '';
+      const keys = _promptVarKeys(agent);
+      if (!keys.length) return '';
+      const defaults = {};
+      (agent.dynamic_variables || []).forEach(v => {
+        if (v && v.name) defaults[v.name.replace(/^\{+|\}+$/g, '')] = v.default || '';
+      });
+      const rows = keys.map(key => {
+        const def = esc(defaults[key] || '');
+        return `<div class="pn-dynvar-row">
+          <label class="pn-dynvar-label">${esc(key)}</label>
+          <input class="pn-dynvar-input" id="dynvar-${uid}-${esc(key)}" type="text" value="${def}" placeholder="Enter ${esc(key)}" />
+        </div>`;
+      }).join('');
+      return `<div class="pn-dynvars"><div class="pn-dynvars-title">Input Variables</div>${rows}</div>`;
+    }
+
+    const _PROV_NAMES = { sarvam: 'Sarvam', deepgram: 'Deepgram', elevenlabs: 'ElevenLabs', openai: 'OpenAI' };
+
+    function _fmtLlm(provider, model, engineMode, realtimeModel) {
+      if (engineMode === 'realtime') {
+        return `OpenAI Realtime · ${realtimeModel || 'gpt-realtime-2'}`;
+      }
+      const p = (provider || 'openai').toLowerCase();
+      const label = p === 'claude' ? 'Claude' : 'OpenAI';
+      const m = model || (p === 'claude' ? 'claude-sonnet-4-6' : 'gpt-4o');
+      return `${label} · ${m}`;
+    }
+
+    function _fmtProvider(str) {
+      if (!str) return '—';
+      const parts = str.split(':');
+      const provLabel = _PROV_NAMES[parts[0]] || parts[0];
+      const model = parts.slice(1).join(':');
+      return model ? `${provLabel} · ${model}` : provLabel;
+    }
+
+    function _fmtVoice(ttsProvider, speaker) {
+      const provLabel = _fmtProvider(ttsProvider);
+      return speaker ? `${provLabel} · ${speaker}` : provLabel;
+    }
+
+    // ── Remove provider ───────────────────────────────────────────
+    async function removeProvider(id) {
+      if (!confirm('Remove this integration? This cannot be undone.')) return;
+      const r = await fetch(`/api/telephony/${id}`, { method: 'DELETE' });
+      if (r.ok) { _providers = _providers.filter(p => p._id !== id); renderList(); }
+      else alert('Failed to remove integration.');
+    }
+
+    // ── Phone number dots menu ────────────────────────────────────
+    function toggleMenu(uid, e) {
+      e.stopPropagation();
+      const m = document.getElementById(`menu-${uid}`);
+      const isOpen = m.style.display !== 'none';
+      document.querySelectorAll('.pn-dropdown').forEach(d => d.style.display = 'none');
+      m.style.display = isOpen ? 'none' : '';
+    }
+    document.addEventListener('click', () =>
+      document.querySelectorAll('.pn-dropdown').forEach(d => d.style.display = 'none'));
+
+    async function removeNumber(providerId, phoneNumber, uid) {
+      alert('To remove a number, delete it from your Twilio console.');
+    }
+
+    const _CALL_ICON = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 9.81 19.79 19.79 0 01.07 1.18 2 2 0 012.07 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>`;
+
+    // ── Test Call ─────────────────────────────────────────────────
+    async function testCall(fromNumber, agentId, uid) {
+      const input   = document.getElementById(`testnum-${uid}`);
+      const ccSel   = document.getElementById(`testcc-${uid}`);
+      const btn     = document.getElementById(`testbtn-${uid}`);
+      const raw     = (input?.value || '').trim().replace(/[\s\-().]/g, '');
+      if (!raw) { input?.focus(); return; }
+      const dialCode = ccSel?.value || '';
+      const to = raw.startsWith('+') ? raw : dialCode + raw;
+      input.classList.remove('pn-input-error');
+      btn.disabled = true;
+      btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="animation:spin 0.7s linear infinite"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.36-3.36L23 10M1 14l5.13 4.36A9 9 0 0020.49 15"/></svg> Calling…`;
+
+      const agent    = _agents.find(a => a._id === agentId);
+      const isLiveKit = agent && agent.engine_mode === 'livekit';
+
+      try {
+        let r;
+        if (isLiveKit) {
+          const variables = {};
+          _promptVarKeys(agent).forEach(key => {
+            const inp = document.getElementById(`dynvar-${uid}-${key}`);
+            if (inp) variables[key] = inp.value;
+          });
+          r = await fetch(`/api/livekit/agent/${agentId}/call`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone_number: to, variables }),
+          });
+        } else {
+          r = await fetch('/calls/outbound/dial', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ to, agent_id: agentId }),
+          });
+        }
+        const data = await r.json().catch(() => ({}));
+        if (r.ok) {
+          btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Dialling`;
+          btn.style.background = 'rgba(34,197,94,0.12)';
+          btn.style.borderColor = 'rgba(34,197,94,0.4)';
+          btn.style.color = '#15803d';
+          setTimeout(() => {
+            btn.disabled = false;
+            btn.innerHTML = `${_CALL_ICON} Test Call`;
+            btn.style.cssText = '';
+          }, 4000);
+        } else {
+          alert(data.detail || (isLiveKit ? 'Call failed. Check LiveKit config.' : 'Call failed. Check Twilio credentials.'));
+          btn.disabled = false;
+          btn.innerHTML = `${_CALL_ICON} Test Call`;
+        }
+      } catch {
+        alert('Network error — could not place call.');
+        btn.disabled = false;
+        btn.innerHTML = `${_CALL_ICON} Test Call`;
+      }
+    }
+
+    // ── Add Integration modal ─────────────────────────────────────
+    function openAddModal() {
+      _selProvider = '';
+      document.getElementById('stepPick').style.display = '';
+      document.getElementById('stepForm').style.display = 'none';
+      document.querySelectorAll('.provider-pick-card').forEach(c => c.classList.remove('selected'));
+      document.getElementById('addModalOverlay').classList.add('open');
+    }
+    function closeAddModal() { document.getElementById('addModalOverlay').classList.remove('open'); }
+
+    function pickProvider(p, card) {
+      _selProvider = p;
+      document.querySelectorAll('.provider-pick-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      setTimeout(() => showForm(p), 150);
+    }
+
+    function goBack() {
+      document.getElementById('stepPick').style.display = '';
+      document.getElementById('stepForm').style.display = 'none';
+    }
+
+    function showForm(p) {
+      document.getElementById('stepPick').style.display = 'none';
+      document.getElementById('stepForm').style.display = '';
+      const titles = {
+        twilio:         ['Connect Twilio Account',     'Enter your Twilio credentials to connect your account.'],
+        whatsapp_meta:  ['Connect WhatsApp (Meta)',    'Enter your Meta WhatsApp Cloud API credentials.'],
+        sip:            ['Connect SIP Trunk',          'Enter your SIP trunk details.'],
+      };
+      document.getElementById('formTitle').textContent    = titles[p][0];
+      document.getElementById('formSubtitle').textContent = titles[p][1];
+      const isSip = p === 'sip' || p === 'whatsapp_meta';
+      document.getElementById('btnVerify').style.display = isSip ? 'none' : '';
+      document.getElementById('btnSave').style.display   = isSip ? ''     : 'none';
+      document.getElementById('verifyStatus').style.display = 'none';
+      document.getElementById('formBody').innerHTML = buildForm(p);
+    }
+
+    function buildForm(p) {
+      const sidField = `<div class="form-group">
+        <label class="form-label">Account SID <span class="req">*</span></label>
+        <input id="fSid" class="form-input" type="text" placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off" />
+      </div>`;
+      const tokenField = `<div class="form-group">
+        <label class="form-label">Auth Token <span class="req">*</span></label>
+        <div class="input-wrap">
+          <input id="fToken" class="form-input" type="password" placeholder="••••••••••••••••••••••••••••••••" autocomplete="off" />
+          <button class="btn-toggle-eye" type="button" onclick="toggleEye('fToken',this)">👁</button>
+        </div>
+        <div class="form-hint">ℹ Your auth token is stored securely. You can disconnect anytime.</div>
+      </div>`;
+      const nameField = `<div class="form-group">
+        <label class="form-label">Name (Optional)</label>
+        <input id="fName" class="form-input" type="text" placeholder="e.g. Production Account" autocomplete="off" />
+      </div>`;
+
+      if (p === 'twilio') return sidField + tokenField + nameField;
+      if (p === 'whatsapp_meta') return `
+      <div class="form-group">
+        <label class="form-label">Access Token <span class="req">*</span></label>
+        <div class="input-wrap">
+          <input id="fMetaToken" class="form-input" type="password" placeholder="EAAxxxxxxxx…" autocomplete="off" />
+          <button class="btn-toggle-eye" type="button" onclick="toggleEye('fMetaToken',this)">👁</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Phone Number ID <span class="req">*</span></label>
+        <input id="fMetaPhoneId" class="form-input" type="text" placeholder="1234567890123456" autocomplete="off" />
+        <div class="form-hint">ℹ Found in Meta Developer Console → WhatsApp → API Setup</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">App Secret <span class="req">*</span></label>
+        <div class="input-wrap">
+          <input id="fMetaSecret" class="form-input" type="password" placeholder="App secret from Meta Developer Console" autocomplete="off" />
+          <button class="btn-toggle-eye" type="button" onclick="toggleEye('fMetaSecret',this)">👁</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Webhook Verification Token <span class="req">*</span></label>
+        <input id="fMetaVerifyToken" class="form-input" type="text" placeholder="any string you choose" autocomplete="off" />
+        <div class="form-hint">ℹ A token you create — must match what you enter in Meta Developer Console when setting the webhook.</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Name (Optional)</label>
+        <input id="fName" class="form-input" type="text" placeholder="e.g. WhatsApp Business" autocomplete="off" />
+      </div>`;
+
+      if (p === 'sip') return `<div class="form-group">
+        <label class="form-label">SIP Trunk URI <span class="req">*</span></label>
+        <input id="fSipUri" class="form-input" type="text" placeholder="sip:yourtrunk.provider.com" autocomplete="off" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Username</label>
+        <input id="fSipUser" class="form-input" type="text" placeholder="sip_username" autocomplete="off" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <div class="input-wrap">
+          <input id="fSipPass" class="form-input" type="password" placeholder="••••••••" autocomplete="new-password" />
+          <button class="btn-toggle-eye" type="button" onclick="toggleEye('fSipPass',this)">👁</button>
+        </div>
+      </div>` + nameField;
+      return '';
+    }
+
+    function toggleEye(id, btn) {
+      const i = document.getElementById(id);
+      i.type = i.type === 'password' ? 'text' : 'password';
+      btn.textContent = i.type === 'password' ? '👁' : '🙈';
+    }
+
+    function collectCreds() {
+      const p = _selProvider;
+      if (p === 'twilio') {
+        const sid   = document.getElementById('fSid')?.value.trim();
+        const token = document.getElementById('fToken')?.value.trim();
+        if (!sid || !token) { alert('Account SID and Auth Token are required.'); return null; }
+        return { account_sid: sid, auth_token: token };
+      }
+      if (p === 'whatsapp_meta') {
+        const token   = document.getElementById('fMetaToken')?.value.trim();
+        const phoneId = document.getElementById('fMetaPhoneId')?.value.trim();
+        const secret  = document.getElementById('fMetaSecret')?.value.trim();
+        const verify  = document.getElementById('fMetaVerifyToken')?.value.trim();
+        if (!token || !phoneId || !secret || !verify) { alert('All Meta WhatsApp fields are required.'); return null; }
+        return { token, phone_number_id: phoneId, app_secret: secret, webhook_verification_token: verify };
+      }
+      if (p === 'sip') {
+        const uri = document.getElementById('fSipUri')?.value.trim();
+        if (!uri) { alert('SIP Trunk URI is required.'); return null; }
+        return { sip_trunk_uri: uri, sip_username: document.getElementById('fSipUser')?.value.trim(), sip_password: document.getElementById('fSipPass')?.value.trim() };
+      }
+      return null;
+    }
+
+    async function verifyAndSave() {
+      const btn = document.getElementById('btnVerify');
+      btn.disabled = true; btn.textContent = 'Verifying…';
+      document.getElementById('verifyStatus').style.display = 'none';
+      const creds = collectCreds();
+      if (!creds) { btn.disabled = false; btn.textContent = 'Verify'; return; }
+      try {
+        const r = await fetch('/api/telephony', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: _selProvider, name: document.getElementById('fName')?.value.trim() || '', credentials: creds }),
+        });
+        if (r.ok) { const d = await r.json(); _providers.unshift(d); renderList(); closeAddModal(); loadNumbers(d._id); return; }
+        const err = await r.json().catch(() => ({}));
+        showVerifyStatus(false, err.detail || 'Verification failed');
+      } catch { showVerifyStatus(false, 'Network error'); }
+      btn.disabled = false; btn.textContent = 'Verify';
+    }
+
+    async function saveSip() {
+      const btn = document.getElementById('btnSave');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      const creds = collectCreds();
+      if (!creds) { btn.disabled = false; btn.textContent = 'Save & Connect'; return; }
+      try {
+        const r = await fetch('/api/telephony', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: 'sip', name: document.getElementById('fName')?.value.trim() || '', credentials: creds }),
+        });
+        if (r.ok) { const d = await r.json(); _providers.unshift(d); renderList(); closeAddModal(); return; }
+        const err = await r.json().catch(() => ({}));
+        alert(err.detail || 'Failed to save.');
+      } catch { alert('Network error.'); }
+      btn.disabled = false; btn.textContent = 'Save & Connect';
+    }
+
+    function showVerifyStatus(ok, msg) {
+      const el = document.getElementById('verifyStatus');
+      el.className = 'verify-status ' + (ok ? 'ok' : 'error');
+      el.textContent = (ok ? '✓ ' : '✗ ') + msg;
+      el.style.display = '';
+    }
+
+    document.getElementById('addModalOverlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeAddModal(); });
+
+    // ── Configure Number modal ────────────────────────────────────
+    function openCfgModal(providerId, phoneNumber, uid) {
+      const numData = _numCache[uid] || {};
+      document.querySelectorAll('.pn-dropdown').forEach(d => d.style.display = 'none');
+      _cfgState = { providerId, phoneNumber, numData };
+
+      document.getElementById('cfgNumberRow').innerHTML = `
+        <div class="cfg-num-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 9.81 19.79 19.79 0 01.07 1.18 2 2 0 012.07 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/>
+          </svg>
+        </div>
+        <div class="cfg-num-info">
+          <div class="cfg-num-main">${esc(phoneNumber)}</div>
+          <div class="cfg-num-sub">${esc(numData.friendly_name || phoneNumber)}</div>
+        </div>`;
+
+      document.getElementById('cfgFriendlyName').value = numData.custom_friendly_name || numData.friendly_name || '';
+
+      // Populate agent dropdown
+      const sel = document.getElementById('cfgAgentSelect');
+      sel.innerHTML = '<option value="">Choose an agent…</option>' +
+        _agents.map(a => `<option value="${esc(a._id)}" ${a._id === numData.agent_id ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
+
+      document.getElementById('cfgModalOverlay').classList.add('open');
+    }
+
+    function closeCfgModal() { document.getElementById('cfgModalOverlay').classList.remove('open'); }
+
+    async function submitConfigure() {
+      const agentId = document.getElementById('cfgAgentSelect').value;
+      if (!agentId) { alert('Please select a voice agent.'); return; }
+      const btn = document.getElementById('btnConfigure');
+      btn.disabled = true; btn.textContent = 'Configuring…';
+      try {
+        const r = await fetch(`/api/telephony/${_cfgState.providerId}/numbers/configure`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone_number:  _cfgState.phoneNumber,
+            friendly_name: document.getElementById('cfgFriendlyName').value.trim(),
+            agent_id:      agentId,
+          }),
+        });
+        if (r.ok) {
+          closeCfgModal();
+          loadNumbers(_cfgState.providerId);  // refresh the numbers section
+        } else {
+          const err = await r.json().catch(() => ({}));
+          alert(err.detail || 'Configuration failed.');
+        }
+      } catch { alert('Network error.'); }
+      btn.disabled = false; btn.textContent = 'Configure';
+    }
+
+    document.getElementById('cfgModalOverlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeCfgModal(); });
+
+    // ── Helpers ───────────────────────────────────────────────────
+    function esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : ''; }
+
+    async function copyText(text, btn) {
+      try {
+        await navigator.clipboard.writeText(text);
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = orig; }, 1500);
+      } catch { alert(text); }
+    }
+
+    init().then(() => {
+      // Load numbers for all Twilio providers after initial render
+      _providers.filter(p => p.provider === 'twilio').forEach(p => loadNumbers(p._id));
+    });
+  </script>
+  <script src="/static/auth-guard.js"></script>
+</body>
+</html>

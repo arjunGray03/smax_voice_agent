@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/nav.css" />
+  <link rel="stylesheet" href="/static/css/footer.css" />
+  <link rel="stylesheet" href="/static/css/common.css" />
+  <link rel="stylesheet" href="/static/css/agents-edit.css" />
+  <title>Assistant Editor — talkk.ai</title>
+  <style>html, body { height: 100%; overflow: hidden; } body > footer { display: none !important; }</style>
+  <script>(function(){var t=localStorage.getItem('talkk-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+</head>
+<body>
+  <script src="/static/nav.js"></script>
+
+  <div class="edit-page">
+
+    <div class="edit-header">
+      <a class="back-link" href="/agents">&#8592; Assistants</a>
+      <h1 id="pageTitle">New Assistant</h1>
+    </div>
+
+    <div class="edit-grid">
+
+      <!-- ═══════════════════════════════════════════════════════════════════
+           LEFT COLUMN — Core configuration
+           ═══════════════════════════════════════════════════════════════════ -->
+      <div class="edit-col col-config">
+        <div class="col-title">Configuration</div>
+
+        <!-- Name -->
+        <div class="field">
+          <label>Name</label>
+          <input id="fName" placeholder="e.g. Customer Support Agent" />
+        </div>
+
+        <!-- Engine Mode -->
+        <div class="field">
+          <label>Engine Mode</label>
+          <div class="engine-mode-cards">
+            <div class="engine-card active" id="cardPipeline" onclick="setEngineMode('pipeline')">
+              <div class="engine-card-title">Pipeline</div>
+              <div class="engine-card-badge">Customizable</div>
+              <div class="engine-card-sub">STT → LLM → TTS</div>
+            </div>
+            <div class="engine-card" id="cardRealtime" onclick="setEngineMode('realtime')">
+              <div class="engine-card-title">Realtime</div>
+              <div class="engine-card-badge">Low latency</div>
+              <div class="engine-card-sub">Unified model</div>
+            </div>
+            <div class="engine-card" id="cardLivekit" onclick="setEngineMode('livekit')">
+              <div class="engine-card-title">LiveKit</div>
+              <div class="engine-card-badge">WebRTC / SIP</div>
+              <div class="engine-card-sub">STT → LLM → TTS</div>
+            </div>
+            <div class="engine-card" id="cardLivekitRealtime" onclick="setEngineMode('livekit_realtime')">
+              <div class="engine-card-title">LK Realtime</div>
+              <div class="engine-card-badge">Ultra-low latency</div>
+              <div class="engine-card-sub">Unified model</div>
+            </div>
+          </div>
+          <input type="hidden" id="fEngineMode" value="pipeline" />
+        </div>
+
+        <!-- Role -->
+        <div class="field">
+          <label>Agent Role <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)">(who the agent is)</span></label>
+          <input id="fRole" placeholder="e.g. Customer support agent for Acme Corp" oninput="onMetaChange()" />
+        </div>
+
+        <!-- Goal -->
+        <div class="field">
+          <label>Agent Goal <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)">(what it's trying to do)</span></label>
+          <input id="fGoal" placeholder="e.g. Help customers resolve billing issues" oninput="onMetaChange()" />
+        </div>
+
+        <!-- Instructions + Build Prompt -->
+        <div class="field prompt-row">
+          <div class="prompt-label-row">
+            <label>Instructions</label>
+            <button class="btn-build-prompt" id="buildPromptBtn" onclick="buildPrompt()" disabled>✨ Build Prompt</button>
+          </div>
+          <textarea id="fPrompt" rows="6" placeholder="Describe what this assistant should do and how it should behave..."></textarea>
+        </div>
+
+        <!-- Greeting -->
+        <div class="field">
+          <label>Greeting <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)">(optional — spoken on connect)</span></label>
+          <input id="fGreeting" placeholder="Hello! How can I help you today?" />
+        </div>
+
+        <!-- ── Pipeline-specific fields ── -->
+        <div id="pipelineFields">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div class="field">
+              <label>STT Provider</label>
+              <select id="fSttProvider" onchange="onSttChange()">
+                <option value="sarvam:saarika:v2.5">Sarvam saarika:v2.5</option>
+                <option value="sarvam:saaras:v3">Sarvam saaras:v3</option>
+                <option value="deepgram:nova-2">Deepgram nova-2</option>
+                <option value="elevenlabs:scribe">ElevenLabs Scribe</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>STT Language</label>
+              <select id="fLanguage">
+                <option value="auto-detect">Auto-detect</option>
+                <option value="en-IN">English India (en-IN)</option>
+                <option value="en-US">English US (en-US)</option>
+                <option value="hi-IN">Hindi (hi-IN)</option>
+                <option value="te-IN">Telugu (te-IN)</option>
+                <option value="ta-IN">Tamil (ta-IN)</option>
+                <option value="kn-IN">Kannada (kn-IN)</option>
+                <option value="ml-IN">Malayalam (ml-IN)</option>
+                <option value="mr-IN">Marathi (mr-IN)</option>
+                <option value="bn-IN">Bengali (bn-IN)</option>
+                <option value="gu-IN">Gujarati (gu-IN)</option>
+                <option value="pa-IN">Punjabi (pa-IN)</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;">
+            <div class="field">
+              <label>LLM Provider</label>
+              <select id="fLlmProvider" onchange="onLlmProviderChange()">
+                <option value="openai">OpenAI</option>
+                <option value="claude">Claude</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>LLM Model</label>
+              <select id="fLlmModel">
+                <option value="">Default</option>
+                <option value="gpt-4o">gpt-4o</option>
+                <option value="gpt-4o-mini">gpt-4o-mini</option>
+                <option value="gpt-4.1">gpt-4.1</option>
+                <option value="claude-sonnet-4-6">claude-sonnet-4-6</option>
+                <option value="claude-haiku-4-5-20251001">claude-haiku-4-5</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;">
+            <div class="field">
+              <label>TTS Provider</label>
+              <select id="fTtsProvider" onchange="onTtsChange()">
+                <option value="sarvam:bulbul:v3">Sarvam bulbul:v3</option>
+                <option value="deepgram:aura">Deepgram Aura</option>
+                <option value="elevenlabs">ElevenLabs</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Voice / Speaker</label>
+              <div class="voice-row">
+                <select id="fSpeaker"></select>
+                <button class="btn-build-prompt" id="previewBtn" onclick="previewVoice()" style="white-space:nowrap">▶ Preview</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Realtime-specific fields ── -->
+        <div id="realtimeFields" style="display:none;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div class="field">
+              <label>Realtime Model</label>
+              <select id="fRealtimeModel">
+                <option value="gpt-realtime-2">gpt-realtime-2</option>
+                <option value="gpt-realtime-1.5">gpt-realtime-1.5</option>
+                <option value="gpt-realtime">gpt-realtime</option>
+                <option value="gpt-realtime-mini">gpt-realtime-mini</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Language</label>
+              <select id="fRealtimeLanguage">
+                <option value="auto-detect">Auto-detect</option>
+                <option value="en-IN">English India (en-IN)</option>
+                <option value="en-US">English US (en-US)</option>
+                <option value="hi-IN">Hindi (hi-IN)</option>
+                <option value="te-IN">Telugu (te-IN)</option>
+                <option value="ta-IN">Tamil (ta-IN)</option>
+                <option value="kn-IN">Kannada (kn-IN)</option>
+                <option value="ml-IN">Malayalam (ml-IN)</option>
+                <option value="mr-IN">Marathi (mr-IN)</option>
+                <option value="bn-IN">Bengali (bn-IN)</option>
+                <option value="gu-IN">Gujarati (gu-IN)</option>
+                <option value="pa-IN">Punjabi (pa-IN)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" style="margin-top:12px;">
+            <label>Voice</label>
+            <div class="voice-row">
+              <select id="fRealtimeVoice">
+                <option value="alloy">alloy</option>
+                <option value="ash">ash</option>
+                <option value="ballad">ballad</option>
+                <option value="coral">coral</option>
+                <option value="echo">echo</option>
+                <option value="sage">sage</option>
+                <option value="shimmer">shimmer</option>
+                <option value="verse">verse</option>
+              </select>
+              <button class="btn-build-prompt" onclick="previewRealtimeVoice()" style="white-space:nowrap">▶ Preview</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── LiveKit Realtime-specific fields ── -->
+        <div id="lkRealtimeFields" style="display:none;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div class="field">
+              <label>Provider</label>
+              <select id="fLkRtProvider">
+                <option value="openai">OpenAI</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Realtime Model</label>
+              <select id="fLkRtModel">
+                <option value="gpt-realtime-2">gpt-realtime-2</option>
+                <option value="gpt-realtime-1.5">gpt-realtime-1.5</option>
+                <option value="gpt-realtime">gpt-realtime</option>
+                <option value="gpt-realtime-mini">gpt-realtime-mini</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" style="margin-top:12px;">
+            <label>Voice</label>
+            <div class="voice-row">
+              <select id="fLkRtVoice">
+                <option value="alloy">alloy</option>
+                <option value="ash">ash</option>
+                <option value="ballad">ballad</option>
+                <option value="coral">coral</option>
+                <option value="echo">echo</option>
+                <option value="sage">sage</option>
+                <option value="shimmer">shimmer</option>
+                <option value="verse">verse</option>
+                <option value="marin">marin</option>
+                <option value="cedar">cedar</option>
+              </select>
+              <button class="btn-build-prompt" onclick="previewLkRtVoice()" style="white-space:nowrap">▶ Preview</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Skills -->
+        <div class="field">
+          <label>Skills</label>
+          <button class="btn-skills-picker" type="button" id="skillsPickerBtn" onclick="openSkillsModal()">
+            <span id="skillsPickerLabel">No skills selected</span>
+            <span style="margin-left:auto;font-size:11px;opacity:.6">&#9660;</span>
+          </button>
+        </div>
+
+      </div><!-- /col-config -->
+
+
+      <!-- ═══════════════════════════════════════════════════════════════════
+           MIDDLE COLUMN — Feature toggles
+           ═══════════════════════════════════════════════════════════════════ -->
+      <div class="edit-col col-features">
+        <div class="col-title">Behaviour &amp; Features</div>
+
+        <!-- Who speaks first -->
+        <div class="field">
+          <label>Who Speaks First</label>
+          <div class="wsf-cards">
+            <div class="wsf-card active" id="wsfAgent" onclick="setWhoSpeaksFirst('agent')">
+              <div class="wsf-card-title">🤖 Agent</div>
+              <div class="wsf-card-sub">Speaks on connect</div>
+            </div>
+            <div class="wsf-card" id="wsfUser" onclick="setWhoSpeaksFirst('user')">
+              <div class="wsf-card-title">👤 User</div>
+              <div class="wsf-card-sub">Waits for caller</div>
+            </div>
+          </div>
+          <input type="hidden" id="fWhoSpeaksFirst" value="agent" />
+        </div>
+
+        <!-- Call recording -->
+        <div class="field">
+          <label>Call Recording</label>
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-label">Record calls</div>
+              <div class="toggle-sub">Saves recording to Twilio</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="fCallRecording" checked />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Pronunciation rules -->
+        <div class="field">
+          <label>Pronunciation Rules <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)">(max 20)</span></label>
+          <div class="rule-header">
+            <span>Word / Phrase</span>
+            <span>Say it as</span>
+            <span></span>
+          </div>
+          <div class="rule-list" id="pronList"></div>
+          <button class="btn-add-rule" onclick="addPronRule()">+ Add Rule</button>
+        </div>
+
+        <!-- Dynamic variables -->
+        <div class="field">
+          <label>Dynamic Variables <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)">(max 20)</span></label>
+          <div class="field-hint" style="margin-bottom:4px">Use <code style="font-size:10px;background:var(--border);padding:1px 4px;border-radius:3px">{{name}}</code> in your instructions. Callers can override via customParameters.</div>
+          <div class="rule-header vars-row">
+            <span>Variable Name</span>
+            <span>Default Value</span>
+            <span></span>
+          </div>
+          <div class="rule-list" id="varsList"></div>
+          <button class="btn-add-rule" onclick="addDynVar()">+ Add Variable</button>
+        </div>
+
+        <!-- ElevenLabs External Agent -->
+        <div class="field">
+          <label>ElevenLabs External Agent</label>
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-label">Delegate to ElevenLabs</div>
+              <div class="toggle-sub">All outbound calls use ElevenLabs Conversational AI</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="fElEnabled" onchange="onElToggle()" />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+          <div id="elFields" style="display:none;margin-top:12px;">
+            <div class="field-hint" style="margin-bottom:8px">Calls will be dispatched via <code style="font-size:10px;background:var(--border);padding:1px 4px;border-radius:3px">POST /v1/convai/twilio/outbound-call</code></div>
+            <input id="fElAgentId" placeholder="ElevenLabs Agent ID (e.g. agent_abc123...)" style="font-family:monospace;font-size:12px;" />
+            <div class="field-hint" style="margin-top:6px">Find this in your ElevenLabs Conversational AI dashboard. The phone number ID is read from <code style="font-size:10px;background:var(--border);padding:1px 4px;border-radius:3px">ELEVENLABS_PHONE_NUMBER_ID</code> env var.</div>
+          </div>
+        </div>
+
+      </div><!-- /col-features -->
+
+
+      <!-- ═══════════════════════════════════════════════════════════════════
+           RIGHT COLUMN — Live preview
+           ═══════════════════════════════════════════════════════════════════ -->
+      <div class="edit-col col-preview">
+        <div class="col-title">Live Preview</div>
+
+        <div class="preview-header">
+          <div>
+            <div class="preview-agent-name" id="previewName">—</div>
+            <div id="previewBadge" style="margin-top:4px"></div>
+          </div>
+          <button class="btn-preview" id="previewCallBtn" onclick="togglePreview()">🎤 Start Test</button>
+        </div>
+
+        <div class="preview-status" id="previewStatus">Click Start Test to open a browser voice session.</div>
+
+        <div class="preview-transcript" id="previewTranscript">
+          <div class="transcript-empty">Transcript will appear here during the test.</div>
+        </div>
+      </div><!-- /col-preview -->
+
+    </div><!-- /edit-grid -->
+
+    <div class="edit-actions">
+      <button class="btn-cancel-agent" onclick="window.location='/agents'">Cancel</button>
+      <button class="btn-save-agent" id="saveBtn" onclick="saveAgent()">Save Assistant</button>
+    </div>
+
+  </div><!-- /edit-page -->
+
+  <!-- ── Skills picker modal ──────────────────────────────────────────── -->
+  <div class="skills-modal-overlay" id="skillsOverlay" onclick="maybeCloseSkillsModal(event)">
+    <div class="skills-modal">
+      <div class="skills-modal-head">
+        <span class="skills-modal-title">Select Skills</span>
+        <button class="skills-modal-close" onclick="closeSkillsModal()">&#x2715;</button>
+      </div>
+      <div class="skills-modal-body" id="skillsModalBody">
+        <div style="color:var(--muted);font-size:13px;padding:16px 0">Loading skills…</div>
+      </div>
+      <div class="skills-modal-foot">
+        <span class="skills-selected-count" id="skillsSelectedCount">0 selected</span>
+        <button class="btn-cancel-agent" onclick="closeSkillsModal()">Cancel</button>
+        <button class="btn-save-agent" onclick="confirmSkillsModal()">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="/static/footer.js"></script>
+  <script>
+    // ──────────────────────────────────────────────────────────────────────
+    // State
+    // ──────────────────────────────────────────────────────────────────────
+    const _path   = window.location.pathname;  // /agents/new or /agents/XYZ/edit
+    const _isEdit = _path.includes('/edit');
+    const _agentId = _isEdit ? _path.split('/')[2] : null;
+
+    let _skills  = [];
+    let _agent   = null;
+    let _previewAudio = null;
+
+    // Preview panel WS state (pipeline / realtime path)
+    let _previewActive  = false;
+    let _previewWs      = null;
+    let _previewCtx     = null;
+    let _previewMic     = null;
+    let _previewWorklet = null;
+    let _previewTime    = 0;
+    let _botAudioEnd    = 0; // AudioContext timestamp when bot audio finishes (+ tail)
+
+    // LiveKit preview state
+    const _LK = window.LivekitClient;
+    let _lkRoom = null;
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Init
+    // ──────────────────────────────────────────────────────────────────────
+    async function init() {
+      document.getElementById('pageTitle').textContent = _isEdit ? 'Edit Assistant' : 'New Assistant';
+      await Promise.all([loadSkills(), _isEdit ? loadAgent() : Promise.resolve()]);
+      if (!_isEdit) {
+        buildVoiceOptions('sarvam:bulbul:v3', '');
+        updatePreviewPanel();
+      }
+    }
+
+    // Track selected skill IDs separately from the modal checkboxes
+    let _selectedSkillIds = [];
+
+    async function loadSkills() {
+      try {
+        const r = await fetch('/api/skills');
+        _skills = await r.json();
+      } catch { _skills = []; }
+      updateSkillsPickerLabel();
+    }
+
+    function updateSkillsPickerLabel() {
+      const btn = document.getElementById('skillsPickerLabel');
+      if (!_selectedSkillIds.length) {
+        btn.textContent = _skills.length ? 'Click to select skills…' : 'No skills available';
+        return;
+      }
+      const names = _selectedSkillIds
+        .map(id => (_skills.find(s => s._id === id) || {}).name)
+        .filter(Boolean);
+      btn.textContent = names.length === 1 ? names[0] : `${names.length} skills selected`;
+    }
+
+    function openSkillsModal() {
+      const body = document.getElementById('skillsModalBody');
+      if (!_skills.length) {
+        body.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:8px 0">No skills yet — <a href="/skills" style="color:var(--navy)">create one in Skills</a>.</div>`;
+      } else {
+        body.innerHTML = _skills.map(s => {
+          const checked = _selectedSkillIds.includes(s._id) ? 'checked' : '';
+          const toolName = (s.trigger_name || s.tool_name || '');
+          return `<label class="skill-check-row" onclick="updateModalCount()">
+            <input type="checkbox" value="${s._id}" ${checked} onchange="updateModalCount()" />
+            <div class="skill-check-info">
+              <div class="skill-check-name">${esc(s.name)}</div>
+              ${toolName ? `<div class="skill-check-tool">Tool: ${esc(toolName)}</div>` : ''}
+            </div>
+          </label>`;
+        }).join('');
+      }
+      updateModalCount();
+      document.getElementById('skillsOverlay').classList.add('open');
+    }
+
+    function updateModalCount() {
+      const checked = document.querySelectorAll('#skillsModalBody input[type=checkbox]:checked').length;
+      document.getElementById('skillsSelectedCount').textContent = checked === 1 ? '1 selected' : `${checked} selected`;
+    }
+
+    function closeSkillsModal() {
+      document.getElementById('skillsOverlay').classList.remove('open');
+    }
+
+    function maybeCloseSkillsModal(e) {
+      if (e.target === document.getElementById('skillsOverlay')) closeSkillsModal();
+    }
+
+    function confirmSkillsModal() {
+      _selectedSkillIds = [...document.querySelectorAll('#skillsModalBody input[type=checkbox]:checked')].map(cb => cb.value);
+      updateSkillsPickerLabel();
+      closeSkillsModal();
+    }
+
+    async function loadAgent() {
+      try {
+        const r = await fetch(`/api/agents/${_agentId}`);
+        if (!r.ok) { showToast('Agent not found', 'error'); return; }
+        _agent = await r.json();
+      } catch { showToast('Failed to load agent', 'error'); return; }
+      populateForm(_agent);
+      updatePreviewPanel();
+    }
+
+    function populateForm(a) {
+      document.getElementById('fName').value    = a.name || '';
+      document.getElementById('fRole').value    = a.agent_role || '';
+      document.getElementById('fGoal').value    = a.agent_goal || '';
+      document.getElementById('fPrompt').value  = a.prompt || '';
+      document.getElementById('fGreeting').value = a.greeting || '';
+
+      const em = a.engine_mode || 'pipeline';
+      setEngineMode(em);
+
+      if (em === 'realtime') {
+        document.getElementById('fRealtimeModel').value    = a.realtime_model || 'gpt-realtime-2';
+        document.getElementById('fRealtimeVoice').value    = a.realtime_voice || 'alloy';
+        document.getElementById('fRealtimeLanguage').value = a.language || 'auto-detect';
+      } else if (em === 'livekit_realtime') {
+        document.getElementById('fLkRtProvider').value = a.realtime_provider || 'openai';
+        document.getElementById('fLkRtModel').value    = a.realtime_model    || 'gpt-realtime-2';
+        document.getElementById('fLkRtVoice').value    = a.realtime_voice    || 'alloy';
+      } else {
+        document.getElementById('fSttProvider').value = a.stt_provider || 'sarvam:saarika:v2.5';
+        document.getElementById('fLanguage').value    = a.language || 'auto-detect';
+        document.getElementById('fLlmProvider').value = a.llm_provider || 'openai';
+        document.getElementById('fLlmModel').value    = a.llm_model || '';
+        document.getElementById('fTtsProvider').value = a.tts_provider || 'sarvam:bulbul:v3';
+        buildVoiceOptions(a.tts_provider || 'sarvam:bulbul:v3', a.speaker || '');
+      }
+
+      setWhoSpeaksFirst(a.who_speaks_first || 'agent');
+      document.getElementById('fCallRecording').checked = a.call_recording_enabled !== false;
+
+      const elId = a.elevenlabs_agent_id || '';
+      document.getElementById('fElEnabled').checked = !!elId;
+      document.getElementById('fElAgentId').value   = elId;
+      document.getElementById('elFields').style.display = elId ? '' : 'none';
+
+      _selectedSkillIds = a.skill_ids || [];
+      updateSkillsPickerLabel();
+
+      (a.pronunciation_rules || []).forEach(r => addPronRule(r.word, r.replacement));
+      (a.dynamic_variables   || []).forEach(v => addDynVar(v.name, v.default));
+
+      updateBuildPromptBtn();
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Engine mode
+    // ──────────────────────────────────────────────────────────────────────
+    function setEngineMode(mode) {
+      document.getElementById('fEngineMode').value = mode;
+      document.getElementById('cardPipeline').classList.toggle('active', mode === 'pipeline');
+      document.getElementById('cardRealtime').classList.toggle('active', mode === 'realtime');
+      document.getElementById('cardLivekit').classList.toggle('active', mode === 'livekit');
+      document.getElementById('cardLivekitRealtime').classList.toggle('active', mode === 'livekit_realtime');
+      // Show the right field set for each mode
+      document.getElementById('pipelineFields').style.display    = (mode === 'pipeline' || mode === 'livekit') ? '' : 'none';
+      document.getElementById('realtimeFields').style.display    = mode === 'realtime'        ? '' : 'none';
+      document.getElementById('lkRealtimeFields').style.display  = mode === 'livekit_realtime' ? '' : 'none';
+      if (_previewAudio) { _previewAudio.pause(); _previewAudio = null; }
+      updatePreviewPanel();
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Who speaks first
+    // ──────────────────────────────────────────────────────────────────────
+    function setWhoSpeaksFirst(val) {
+      document.getElementById('fWhoSpeaksFirst').value = val;
+      document.getElementById('wsfAgent').classList.toggle('active', val === 'agent');
+      document.getElementById('wsfUser').classList.toggle('active', val === 'user');
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Pronunciation rules
+    // ──────────────────────────────────────────────────────────────────────
+    function addPronRule(word, replacement) {
+      word = word || '';
+      replacement = replacement || '';
+      const list = document.getElementById('pronList');
+      if (list.children.length >= 20) return;
+      const row = document.createElement('div');
+      row.className = 'rule-row';
+      row.innerHTML = `
+        <input type="text" placeholder="HDFC" value="${esc(word)}" data-role="word" />
+        <input type="text" placeholder="H D F C" value="${esc(replacement)}" data-role="replacement" />
+        <button class="btn-remove-rule" onclick="this.parentElement.remove()">&#x2715;</button>`;
+      list.appendChild(row);
+    }
+
+    function getPronRules() {
+      return [...document.getElementById('pronList').querySelectorAll('.rule-row')].map(row => ({
+        word:        row.querySelector('[data-role=word]').value.trim(),
+        replacement: row.querySelector('[data-role=replacement]').value.trim(),
+      })).filter(r => r.word && r.replacement);
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Dynamic variables
+    // ──────────────────────────────────────────────────────────────────────
+    function addDynVar(name, defaultVal) {
+      name = name || '';
+      defaultVal = defaultVal || '';
+      const list = document.getElementById('varsList');
+      if (list.children.length >= 20) return;
+      const row = document.createElement('div');
+      row.className = 'rule-row vars-row';
+      row.innerHTML = `
+        <input type="text" placeholder="customer_name" value="${esc(name)}" data-role="name" />
+        <input type="text" placeholder="there" value="${esc(defaultVal)}" data-role="default" />
+        <button class="btn-remove-rule" onclick="this.parentElement.remove()">&#x2715;</button>`;
+      list.appendChild(row);
+    }
+
+    function getDynVars() {
+      return [...document.getElementById('varsList').querySelectorAll('.rule-row')].map(row => ({
+        name:    row.querySelector('[data-role=name]').value.trim(),
+        default: row.querySelector('[data-role=default]').value.trim(),
+      })).filter(v => v.name);
+    }
+
+    function onElToggle() {
+      document.getElementById('elFields').style.display =
+        document.getElementById('fElEnabled').checked ? '' : 'none';
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Build Prompt
+    // ──────────────────────────────────────────────────────────────────────
+    function onMetaChange() { updateBuildPromptBtn(); }
+
+    function updateBuildPromptBtn() {
+      const role = document.getElementById('fRole').value.trim();
+      const goal = document.getElementById('fGoal').value.trim();
+      document.getElementById('buildPromptBtn').disabled = !(role || goal);
+    }
+
+    async function buildPrompt() {
+      const role     = document.getElementById('fRole').value.trim();
+      const goal     = document.getElementById('fGoal').value.trim();
+      const existing = document.getElementById('fPrompt').value.trim();
+      const name     = document.getElementById('fName').value.trim();
+
+      const base = [role && `Role: ${role}`, goal && `Goal: ${goal}`, existing].filter(Boolean).join('\n\n');
+
+      const btn = document.getElementById('buildPromptBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Building…';
+      try {
+        const r = await fetch('/api/agents/improve-prompt', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ prompt: base, name }),
+        });
+        if (!r.ok) throw new Error(await r.text());
+        const data = await r.json();
+        document.getElementById('fPrompt').value = data.improved;
+        showToast('Prompt built!');
+      } catch (err) {
+        showToast('Build failed: ' + err.message, 'error');
+      } finally {
+        btn.textContent = '✨ Build Prompt';
+        updateBuildPromptBtn();
+      }
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Voice picker
+    // ──────────────────────────────────────────────────────────────────────
+    const _SARVAM_VOICES = ['priya','ritu','neha','pooja','simran','kavya','ishita','shreya','roopa','amelia','sophia','shubh','ankit'];
+    const _DG_VOICES = ['aura-asteria-en','aura-luna-en','aura-stella-en','aura-athena-en','aura-hera-en','aura-orion-en','aura-arcas-en','aura-perseus-en','aura-angus-en','aura-orpheus-en','aura-helios-en','aura-zeus-en'];
+    const _EL_VOICES = [
+      {id:'21m00Tcm4TlvDq8ikWAM',name:'Rachel'},
+      {id:'AZnzlk1XvdvUeBnXmlld',name:'Domi'},
+      {id:'EXAVITQu4vr4xnSDxMaL',name:'Bella'},
+      {id:'ErXwobaYiN019PkySvjV',name:'Antoni'},
+      {id:'MF3mGyEYCl7XYWbV9V6O',name:'Elli'},
+      {id:'TxGEqnHWrfWFTfGW9XjX',name:'Josh'},
+      {id:'VR6AewLTigWG4xSOukaG',name:'Arnold'},
+      {id:'pNInz6obpgDQGcFmaJgB',name:'Adam'},
+      {id:'yoZ06aMxZJJ28mfd3POQ',name:'Sam'},
+    ];
+
+    function buildVoiceOptions(provider, selected) {
+      const sel = document.getElementById('fSpeaker');
+      sel.innerHTML = '';
+      let voices = [];
+      if (provider === 'elevenlabs') {
+        voices = _EL_VOICES.map(v => ({value: v.id, label: v.name}));
+      } else if (provider.startsWith('deepgram')) {
+        voices = _DG_VOICES.map(v => ({value: v, label: v.replace('aura-','').replace('-en','')}));
+      } else {
+        voices = _SARVAM_VOICES.map(v => ({value: v, label: v}));
+      }
+      voices.forEach(v => {
+        const o = document.createElement('option');
+        o.value = v.value;
+        o.textContent = v.label;
+        if (v.value === selected) o.selected = true;
+        sel.appendChild(o);
+      });
+      if (selected && !voices.find(v => v.value === selected)) {
+        const o = document.createElement('option');
+        o.value = selected; o.textContent = selected; o.selected = true;
+        sel.insertBefore(o, sel.firstChild);
+      }
+    }
+
+    function onTtsChange() { buildVoiceOptions(document.getElementById('fTtsProvider').value, ''); }
+    function onSttChange() {}
+    function onLlmProviderChange() {}
+
+    async function previewVoice() {
+      const provider = document.getElementById('fTtsProvider').value;
+      const voice    = document.getElementById('fSpeaker').value;
+      const lang     = document.getElementById('fLanguage').value || 'en-IN';
+      const btn      = document.getElementById('previewBtn');
+      if (_previewAudio) { _previewAudio.pause(); _previewAudio = null; btn.textContent = '▶ Preview'; return; }
+      btn.textContent = '⏳';
+      try {
+        const url = `/api/agents/voice-sample?provider=${encodeURIComponent(provider)}&voice=${encodeURIComponent(voice)}&lang=${encodeURIComponent(lang)}`;
+        _previewAudio = new Audio(url);
+        _previewAudio.onended = () => { btn.textContent = '▶ Preview'; _previewAudio = null; };
+        await _previewAudio.play();
+        btn.textContent = '⏸ Stop';
+      } catch(e) { btn.textContent = '▶ Preview'; showToast('Preview failed', 'error'); }
+    }
+
+    async function previewRealtimeVoice() {
+      const voice = document.getElementById('fRealtimeVoice').value;
+      if (_previewAudio) { _previewAudio.pause(); _previewAudio = null; return; }
+      try {
+        const url = `/api/agents/voice-sample?provider=openai&voice=${encodeURIComponent(voice)}&lang=en-IN`;
+        _previewAudio = new Audio(url);
+        _previewAudio.onended = () => { _previewAudio = null; };
+        await _previewAudio.play();
+      } catch(e) { showToast('Preview failed', 'error'); }
+    }
+
+    async function previewLkRtVoice() {
+      const voice = document.getElementById('fLkRtVoice').value;
+      if (_previewAudio) { _previewAudio.pause(); _previewAudio = null; return; }
+      try {
+        const url = `/api/agents/voice-sample?provider=openai&voice=${encodeURIComponent(voice)}&lang=en-IN`;
+        _previewAudio = new Audio(url);
+        _previewAudio.onended = () => { _previewAudio = null; };
+        await _previewAudio.play();
+      } catch(e) { showToast('Preview failed', 'error'); }
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Save
+    // ──────────────────────────────────────────────────────────────────────
+    function getSelectedSkillIds() {
+      return _selectedSkillIds;
+    }
+
+    async function saveAgent() {
+      const name = document.getElementById('fName').value.trim();
+      if (!name) { showToast('Name is required', 'error'); return; }
+
+      const engine_mode       = document.getElementById('fEngineMode').value;
+      const isRealtime        = engine_mode === 'realtime';
+      const isLkRealtime      = engine_mode === 'livekit_realtime';
+
+      const language = isRealtime
+        ? document.getElementById('fRealtimeLanguage').value
+        : document.getElementById('fLanguage').value;
+
+      const body = {
+        name,
+        prompt:    document.getElementById('fPrompt').value.trim(),
+        greeting:  document.getElementById('fGreeting').value.trim(),
+        agent_role: document.getElementById('fRole').value.trim(),
+        agent_goal: document.getElementById('fGoal').value.trim(),
+        engine_mode,
+        language,
+        who_speaks_first:        document.getElementById('fWhoSpeaksFirst').value,
+        call_recording_enabled:  document.getElementById('fCallRecording').checked,
+        pronunciation_rules:     getPronRules(),
+        dynamic_variables:       getDynVars(),
+        skill_ids:               getSelectedSkillIds(),
+        elevenlabs_agent_id: document.getElementById('fElEnabled').checked
+          ? document.getElementById('fElAgentId').value.trim() || null
+          : null,
+        stt_provider:    document.getElementById('fSttProvider').value,
+        tts_provider:    document.getElementById('fTtsProvider').value,
+        speaker:         document.getElementById('fSpeaker').value,
+        llm_provider:    document.getElementById('fLlmProvider').value,
+        llm_model:       document.getElementById('fLlmModel').value,
+        realtime_model:  isLkRealtime
+          ? document.getElementById('fLkRtModel').value
+          : document.getElementById('fRealtimeModel').value,
+        realtime_voice:  isLkRealtime
+          ? document.getElementById('fLkRtVoice').value
+          : document.getElementById('fRealtimeVoice').value,
+        realtime_provider: isLkRealtime
+          ? document.getElementById('fLkRtProvider').value
+          : 'openai',
+      };
+
+      const btn = document.getElementById('saveBtn');
+      btn.disabled = true;
+      btn.textContent = 'Saving…';
+
+      try {
+        const url    = _isEdit ? `/api/agents/${_agentId}` : '/api/agents';
+        const method = _isEdit ? 'PUT' : 'POST';
+        const r = await fetch(url, { method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+        if (!r.ok) { const e = await r.json(); throw new Error(e.detail || 'Save failed'); }
+        _agent = await r.json();
+        showToast('Saved!');
+        if (!_isEdit) {
+          window.history.replaceState({}, '', `/agents/${_agent._id}/edit`);
+          location.reload();
+        }
+        updatePreviewPanel();
+      } catch(err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Assistant';
+      }
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Preview panel
+    // ──────────────────────────────────────────────────────────────────────
+    function updatePreviewPanel() {
+      const nameEl  = document.getElementById('previewName');
+      const badgeEl = document.getElementById('previewBadge');
+      const btn     = document.getElementById('previewCallBtn');
+      const status  = document.getElementById('previewStatus');
+
+      const name = document.getElementById('fName').value.trim() || '—';
+      const em   = document.getElementById('fEngineMode').value;
+      nameEl.textContent = name;
+      const _badges = {
+        realtime:         '<span style="font-size:11px;font-weight:700;color:#fff;background:var(--navy);border-radius:4px;padding:2px 7px">Realtime</span>',
+        livekit:          '<span style="font-size:11px;font-weight:700;color:#fff;background:#1a7a4a;border-radius:4px;padding:2px 7px">LiveKit</span>',
+        livekit_realtime: '<span style="font-size:11px;font-weight:700;color:#fff;background:#7c3aed;border-radius:4px;padding:2px 7px">LK Realtime</span>',
+        pipeline:         '<span style="font-size:11px;font-weight:700;color:var(--muted);background:var(--border);border-radius:4px;padding:2px 7px">Pipeline</span>',
+      };
+      badgeEl.innerHTML = _badges[em] || _badges.pipeline;
+
+      const hasPrompt = !!document.getElementById('fPrompt').value.trim();
+      btn.disabled = false;
+      if (!_previewActive) {
+        status.textContent = 'Click Start Test to open a browser voice session.';
+        status.className   = 'preview-status';
+      }
+    }
+
+    async function togglePreview() {
+      if (_previewActive) { stopPreview(); } else { await startPreview(); }
+    }
+
+    function gatherPreviewConfig() {
+      const em          = document.getElementById('fEngineMode').value;
+      const isRealtime  = em === 'realtime';
+      const isLkRt      = em === 'livekit_realtime';
+      return {
+        agent_id:            _agentId || (_agent && _agent._id) || null,
+        engine_mode:         em,
+        prompt:              document.getElementById('fPrompt').value.trim(),
+        greeting:            document.getElementById('fGreeting').value.trim(),
+        language:            isRealtime
+                               ? document.getElementById('fRealtimeLanguage').value
+                               : document.getElementById('fLanguage').value,
+        stt_provider:        document.getElementById('fSttProvider').value,
+        tts_provider:        document.getElementById('fTtsProvider').value,
+        speaker:             document.getElementById('fSpeaker').value,
+        llm_provider:        document.getElementById('fLlmProvider').value,
+        llm_model:           document.getElementById('fLlmModel').value,
+        realtime_model:      isLkRt ? document.getElementById('fLkRtModel').value   : document.getElementById('fRealtimeModel').value,
+        realtime_voice:      isLkRt ? document.getElementById('fLkRtVoice').value   : document.getElementById('fRealtimeVoice').value,
+        realtime_provider:   isLkRt ? document.getElementById('fLkRtProvider').value : 'openai',
+        who_speaks_first:    document.getElementById('fWhoSpeaksFirst').value,
+        pronunciation_rules: getPronRules(),
+        dynamic_variables:   getDynVars(),
+      };
+    }
+
+    async function startPreview() {
+      const status = document.getElementById('previewStatus');
+      const btn    = document.getElementById('previewCallBtn');
+      const cfg    = gatherPreviewConfig();
+
+      // ── LiveKit path (both livekit and livekit_realtime use the same test API) ──
+      if (cfg.engine_mode === 'livekit' || cfg.engine_mode === 'livekit_realtime') {
+        const agentId = cfg.agent_id;
+        if (!agentId) {
+          status.textContent = '⚠ Save the assistant first, then test.';
+          status.className   = 'preview-status error';
+          return;
+        }
+        status.textContent = 'Connecting to LiveKit…';
+        status.className   = 'preview-status';
+        btn.textContent    = '⏹ Stop Test';
+        btn.classList.add('active');
+        _previewActive = true;
+        clearTranscript();
+
+        try {
+          // Step 1 — request mic permission and create audio track BEFORE connecting.
+          // Using createLocalAudioTrack gives explicit control over constraints and
+          // ensures the browser permission dialog fires while we still have a user-
+          // gesture context. This avoids the "Input shorter by N samples" silence
+          // that occurs when setMicrophoneEnabled() races with session start.
+          status.textContent = 'Requesting microphone…';
+          let _localAudioTrack;
+          try {
+            _localAudioTrack = await _LK.createLocalAudioTrack({
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            });
+          } catch (micErr) {
+            throw new Error(`Mic denied: ${micErr.message}`);
+          }
+
+          // Step 2 — dispatch agent + get token
+          status.textContent = 'Connecting to LiveKit…';
+          const res = await fetch(`/api/livekit/agent/${agentId}/test`, { method: 'POST' });
+          if (!res.ok) {
+            const d = await res.json().catch(() => ({}));
+            _localAudioTrack.stop();
+            throw new Error(d.detail || `HTTP ${res.status}`);
+          }
+          const { token, livekit_url } = await res.json();
+
+          // Step 3 — connect and publish the already-captured mic track
+          const room = new _LK.Room({ adaptiveStream: true, dynacast: true });
+          _lkRoom = room;
+
+          // Agent state → status line
+          room.on(_LK.RoomEvent.DataReceived, (payload, _p, _k, topic) => {
+            if (topic !== 'lk-agent-state') return;
+            try {
+              const { state } = JSON.parse(new TextDecoder().decode(payload));
+              const labels = { listening: '🎙 Listening…', thinking: '💭 Thinking…', speaking: '🔊 Speaking…' };
+              status.textContent = labels[state] || state;
+              status.className = 'preview-status live';
+            } catch {}
+          });
+
+          // Transcriptions
+          room.on(_LK.RoomEvent.DataReceived, (payload, _p, _k, topic) => {
+            if (topic !== 'lk-transcription') return;
+            try {
+              const { role, text } = JSON.parse(new TextDecoder().decode(payload));
+              if (text) appendTranscriptLine(role === 'agent' ? 'bot' : 'user', text);
+            } catch {}
+          });
+
+          // Play agent audio
+          room.on(_LK.RoomEvent.TrackSubscribed, (track) => {
+            if (track.kind === _LK.Track.Kind.Audio) {
+              const el = track.attach();
+              el.style.display = 'none';
+              document.body.appendChild(el);
+            }
+          });
+          room.on(_LK.RoomEvent.TrackUnsubscribed, (track) => {
+            track.detach().forEach(el => el.remove());
+          });
+
+          room.on(_LK.RoomEvent.ParticipantConnected, () => {
+            status.textContent = '🔴 Live — speak now';
+            status.className   = 'preview-status live';
+          });
+
+          room.on(_LK.RoomEvent.Disconnected, () => { stopPreview(false); });
+
+          // Connect first, then publish the pre-captured track
+          await room.connect(livekit_url, token);
+          await room.localParticipant.publishTrack(_localAudioTrack);
+
+          status.textContent = '🔴 Live — waiting for agent…';
+          status.className   = 'preview-status live';
+
+        } catch (err) {
+          status.textContent = `⚠ ${err.message}`;
+          status.className   = 'preview-status error';
+          stopPreview(false);
+        }
+        return;
+      }
+
+      // ── Pipecat / Realtime WebSocket path ───────────────────────────────────
+      status.textContent = 'Requesting microphone…';
+      status.className   = 'preview-status';
+
+      try {
+        _previewMic = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false,
+        });
+      } catch(err) {
+        status.textContent = `Mic denied: ${err.message}`;
+        status.className   = 'preview-status error';
+        return;
+      }
+
+      _previewCtx = new AudioContext({ sampleRate: 48000 });
+      // Keep context alive: Chrome suspends AudioContext when no output is active,
+      // which stops the AudioWorklet mic processor and breaks Q3+ turns.
+      _previewCtx.addEventListener('statechange', () => {
+        if (_previewCtx && _previewCtx.state === 'suspended') _previewCtx.resume().catch(() => {});
+      });
+      // A silent constant-source node connected to destination prevents Chrome from
+      // auto-suspending the context between bot audio chunks.
+      const _silentKeepAlive = _previewCtx.createConstantSource();
+      const _silentGain = _previewCtx.createGain();
+      _silentGain.gain.value = 0;
+      _silentKeepAlive.connect(_silentGain);
+      _silentGain.connect(_previewCtx.destination);
+      _silentKeepAlive.start();
+
+      await _previewCtx.audioWorklet.addModule('/static/js/audio-processor.js');
+      const micSrc = _previewCtx.createMediaStreamSource(_previewMic);
+      _previewWorklet = new AudioWorkletNode(_previewCtx, 'mic-processor');
+      micSrc.connect(_previewWorklet);
+
+      const aid   = cfg.agent_id || '';
+      const em    = cfg.engine_mode || 'pipeline';
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url   = `${proto}//${location.host}/ws/browser-test?engine_mode=${encodeURIComponent(em)}`
+                  + (aid ? `&agent_id=${encodeURIComponent(aid)}` : '');
+      _previewWs = new WebSocket(url);
+      _previewWs.binaryType = 'arraybuffer';
+
+      _previewWs.onopen = () => {
+        // Send current form config as first message so backend uses live values
+        _previewWs.send(JSON.stringify({ type: 'config', ...cfg }));
+
+        _previewActive   = true;
+        _previewTime     = 0;
+        btn.textContent  = '⏹ Stop Test';
+        btn.classList.add('active');
+        status.textContent = '🔴 Live — speak now';
+        status.className   = 'preview-status live';
+        clearTranscript();
+        _previewWorklet.port.onmessage = (e) => {
+          if (_previewWs && _previewWs.readyState === WebSocket.OPEN) {
+            // Gate mic while bot audio is playing to prevent echo feeding back into STT.
+            // _botAudioEnd is in AudioContext time; 400 ms tail is set in schedulePreviewPCM.
+            if (_previewCtx && _previewCtx.currentTime < _botAudioEnd) return;
+            _previewWs.send(e.data);
+          }
+        };
+      };
+
+      _previewWs.onmessage = (e) => {
+        if (e.data instanceof ArrayBuffer) {
+          schedulePreviewPCM(e.data);
+        } else {
+          try {
+            const msg = JSON.parse(e.data);
+            if      (msg.type === 'transcript')    appendTranscriptLine(msg.role, msg.text);
+            else if (msg.type === 'thinking')      showThinkingIndicator(true);
+            else if (msg.type === 'thinking_done') showThinkingIndicator(false);
+            else if (msg.type === 'error')         showPreviewError(msg.message);
+            else if (msg.type === 'end')           stopPreview(false);
+          } catch {}
+        }
+      };
+
+      _previewWs.onclose = () => { if (_previewActive) stopPreview(false); };
+      _previewWs.onerror = () => {
+        document.getElementById('previewStatus').textContent = 'WebSocket error.';
+        document.getElementById('previewStatus').className   = 'preview-status error';
+        stopPreview(false);
+      };
+    }
+
+    function stopPreview(closeWs) {
+      if (closeWs === undefined) closeWs = true;
+      _previewActive = false;
+      showThinkingIndicator(false);
+      const btn    = document.getElementById('previewCallBtn');
+      const status = document.getElementById('previewStatus');
+      btn.textContent = '🎤 Start Test';
+      btn.classList.remove('active');
+      // Only overwrite status if it's not already showing an error
+      if (status.className.indexOf('error') === -1) {
+        status.textContent = 'Session ended.';
+        status.className   = 'preview-status';
+      }
+
+      // LiveKit teardown
+      if (_lkRoom) {
+        _lkRoom.disconnect();
+        _lkRoom = null;
+      }
+
+      // Pipecat / Realtime teardown
+      if (_previewWorklet) { _previewWorklet.port.onmessage = null; _previewWorklet.disconnect(); _previewWorklet = null; }
+      if (_previewMic)     { _previewMic.getTracks().forEach(t => t.stop()); _previewMic = null; }
+      if (_previewCtx)     { _previewCtx.close(); _previewCtx = null; }
+      if (closeWs && _previewWs && _previewWs.readyState < 2) _previewWs.close();
+      _previewWs   = null;
+      _previewTime = 0;
+      _botAudioEnd = 0;
+    }
+
+    function showPreviewError(msg) {
+      const status = document.getElementById('previewStatus');
+      status.textContent = '⚠ ' + (msg || 'Session error');
+      status.className   = 'preview-status error';
+    }
+
+    let _thinkingEl = null;
+    function showThinkingIndicator(on) {
+      const box = document.getElementById('previewTranscript');
+      if (on) {
+        if (_thinkingEl) return;
+        _thinkingEl = document.createElement('div');
+        _thinkingEl.className = 't-line bot thinking';
+        _thinkingEl.innerHTML = '<span class="t-role bot">Bot</span><div class="t-bubble">…</div>';
+        box.appendChild(_thinkingEl);
+        box.scrollTop = box.scrollHeight;
+      } else {
+        if (_thinkingEl) { _thinkingEl.remove(); _thinkingEl = null; }
+      }
+    }
+
+    function schedulePreviewPCM(buf) {
+      if (!_previewCtx) return;
+      const PLAY_SR = 16000;
+      const int16 = new Int16Array(buf);
+      const float = new Float32Array(int16.length);
+      for (let i = 0; i < int16.length; i++) float[i] = int16[i] / 32768;
+      const ab = _previewCtx.createBuffer(1, float.length, PLAY_SR);
+      ab.getChannelData(0).set(float);
+      const src = _previewCtx.createBufferSource();
+      src.buffer = ab;
+      src.connect(_previewCtx.destination);
+      const now = _previewCtx.currentTime;
+      if (_previewTime < now) _previewTime = now + 0.05;
+      src.start(_previewTime);
+      _previewTime += ab.duration;
+      _botAudioEnd = _previewTime + 0.4; // 400 ms tail so AEC has time to settle
+    }
+
+    function clearTranscript() {
+      document.getElementById('previewTranscript').innerHTML = '';
+    }
+
+    function appendTranscriptLine(role, text) {
+      const box  = document.getElementById('previewTranscript');
+      const isUser = role === 'user';
+      const line = document.createElement('div');
+      line.className = `t-line ${isUser ? 'user' : 'bot'}`;
+      line.innerHTML = `<span class="t-role ${isUser ? 'user' : 'bot'}">${isUser ? 'You' : 'Bot'}</span><div class="t-bubble">${esc(text)}</div>`;
+      box.appendChild(line);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Utilities
+    // ──────────────────────────────────────────────────────────────────────
+    function esc(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    let _toastTimer = null;
+    function showToast(msg, type) {
+      type = type || 'ok';
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className   = 'toast show' + (type === 'error' ? ' error' : '');
+      clearTimeout(_toastTimer);
+      _toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    init();
+  </script>
+  <script src="/static/auth-guard.js"></script>
+</body>
+</html>

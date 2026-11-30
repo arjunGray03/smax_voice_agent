@@ -1,0 +1,54 @@
+textarea { min-height: 100px; }
+
+.page {
+  flex: 1; padding: 40px 24px 60px;
+  display: flex; justify-content: center; align-items: flex-start;
+  overflow-y: auto;
+}
+
+.card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 16px; padding: 40px;
+  width: 60%; max-width: 900px; min-width: 360px;
+  box-shadow: 0 4px 24px rgba(19, 81, 126, 0.08);
+}
+
+h1 { margin-bottom: 4px; }
+.subtitle { font-size: 13px; color: var(--muted); margin-bottom: 32px; }
+
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+.field { margin-bottom: 20px; }
+.field.full { grid-column: 1 / -1; }
+
+.phone-row { display: flex; gap: 8px; }
+.phone-row select { width: auto; flex-shrink: 0; padding-left: 10px; padding-right: 28px; }
+.phone-row input { flex: 1; min-width: 0; }
+
+.manage-link {
+  display: block; margin-top: 6px; text-align: right;
+  font-size: 11px; font-weight: 600; color: var(--navy); text-decoration: none;
+}
+.manage-link:hover { text-decoration: underline; }
+
+button.call-btn {
+  width: 100%; padding: 13px;
+  background: var(--green); color: var(--navy);
+  border: none; border-radius: 8px;
+  font-size: 15px; font-weight: 700; cursor: pointer;
+  transition: background 0.15s, opacity 0.15s; margin-top: 8px;
+}
+button.call-btn:hover:not(:disabled) { background: rgb(148, 192, 58); }
+button.call-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.status {
+  margin-top: 20px; padding: 12px 16px;
+  border-radius: 8px; font-size: 13px; display: none;
+}
+.status.success { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+.status.error   { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+.status.info    { background: rgba(19, 81, 126, 0.06); border: 1px solid rgba(19, 81, 126, 0.2); color: var(--navy); }
+[data-theme="dark"] .status.success { background: #052e16; border-color: #166534; color: #4ade80; }
+[data-theme="dark"] .status.error   { background: #2d0a0a; border-color: #7f1d1d; color: #f87171; }
+[data-theme="dark"] .status.info    { background: rgba(2, 152, 198, 0.1); border-color: rgba(2, 152, 198, 0.3); color: #60a5fa; }
+
+.call-info { margin-top: 6px; font-size: 11px; color: var(--muted); font-family: monospace; }

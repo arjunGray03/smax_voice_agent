@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/nav.css" />
+  <link rel="stylesheet" href="/static/css/footer.css" />
+  <link rel="stylesheet" href="/static/css/common.css" />
+  <link rel="stylesheet" href="/static/css/reports.css" />
+  <script src="/static/chart.min.js"></script>
+  <title>Reports — talkk.ai</title>
+  <style>
+    .engine-badge { display:inline-block; font-size:10px; font-weight:600; padding:2px 6px; border-radius:4px; vertical-align:middle; margin-left:4px; }
+    .engine-badge.pipeline { background:#e8f0fb; color:#13517e; }
+    .engine-badge.realtime { background:#fef3c7; color:#92400e; }
+    .engine-badge.livekit  { background:#e8f5e9; color:#2e7d32; }
+  </style>
+  <script>(function(){var t=localStorage.getItem('talkk-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <script src="/static/nav.js"></script>
+
+  <div class="content">
+    <h1>Call Reports</h1>
+
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Total Calls</div><div class="stat-value" id="sTotalCalls">—</div></div>
+      <div class="stat-card"><div class="stat-label">Completed</div><div class="stat-value" id="sCompleted">—</div></div>
+      <div class="stat-card"><div class="stat-label">Avg Duration</div><div class="stat-value" id="sAvgDur">—</div><div class="stat-sub">seconds</div></div>
+      <div class="stat-card"><div class="stat-label">Total Duration</div><div class="stat-value" id="sTotalDur">—</div><div class="stat-sub">minutes</div></div>
+      <div class="stat-card"><div class="stat-label">Recordings</div><div class="stat-value" id="sRec">—</div></div>
+    </div>
+
+    <!-- View tabs -->
+    <div class="view-tabs">
+      <button class="view-tab active" onclick="switchView('table')">Call History</button>
+      <button class="view-tab" onclick="switchView('analytics')">Analytics</button>
+    </div>
+
+    <!-- Table view -->
+    <div class="view-panel active" id="viewTable">
+      <div class="table-wrap">
+        <div class="table-header">
+          <span class="table-title">Call History</span>
+          <div class="filter-row">
+            <select id="statusFilter" onchange="loadCalls(1)">
+              <option value="">All Status</option>
+              <option value="completed">Completed</option>
+              <option value="initiated">Initiated</option>
+              <option value="in-progress">In Progress</option>
+            </select>
+            <button class="btn-sm" onclick="loadCalls(currentPage)">Refresh</button>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Date / Time</th><th>To</th><th>Assistant</th>
+              <th>Duration</th><th>Barge-ins</th><th>Status</th><th>Analysis</th><th>Recording</th>
+            </tr>
+          </thead>
+          <tbody id="callsBody"><tr><td colspan="8" class="empty">Loading...</td></tr></tbody>
+        </table>
+        <div class="pagination">
+          <span id="pageInfo">—</span>
+          <div class="page-btns">
+            <button class="btn-sm" id="prevBtn" onclick="loadCalls(currentPage-1)">&#8592; Prev</button>
+            <button class="btn-sm" id="nextBtn" onclick="loadCalls(currentPage+1)">Next &#8594;</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Analytics view -->
+    <div class="view-panel" id="viewAnalytics">
+      <!-- Filters -->
+      <div class="chart-filters">
+        <select id="chartPeriod" onchange="reloadCharts()">
+          <option value="7">Last 7 days</option>
+          <option value="14" selected>Last 14 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="0">All time</option>
+        </select>
+        <select id="chartStatusFilter" onchange="reloadCharts()">
+          <option value="">All Status</option>
+          <option value="completed">Completed</option>
+          <option value="initiated">Initiated</option>
+          <option value="in-progress">In Progress</option>
+        </select>
+        <button class="btn-sm" onclick="reloadCharts()">Refresh</button>
+      </div>
+
+      <div class="charts-grid">
+        <div class="chart-card">
+          <div class="chart-title" id="chartCallsPerDayTitle">Calls per Day</div>
+          <canvas id="chartCallsPerDay" height="110"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Status Breakdown</div>
+          <canvas id="chartStatus" height="110"></canvas>
+        </div>
+      </div>
+      <div class="chart-row">
+        <div class="chart-card">
+          <div class="chart-title">Analysis Score Distribution</div>
+          <canvas id="chartScores" height="130"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Avg Duration by Day (sec)</div>
+          <canvas id="chartDuration" height="130"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Calls by Assistant</div>
+          <canvas id="chartAgents" height="130"></canvas>
+        </div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Top Call Intents</div>
+        <canvas id="chartIntents" style="max-height:300px"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay" onclick="closeModal(event)">
+    <div class="modal">
+      <div class="modal-head">
+        <div><div class="modal-title" id="modalTitle">Call Detail</div><div class="modal-meta" id="modalMeta"></div></div>
+        <button class="close-btn" onclick="closeModal()">&#x2715;</button>
+      </div>
+
+      <div class="modal-tabs">
+        <button class="tab-btn active" onclick="switchTab('transcript')">Transcript</button>
+        <button class="tab-btn" onclick="switchTab('analysis')" id="tabAnalysisBtn">Analysis</button>
+        <button class="tab-btn" onclick="switchTab('performance')" id="tabPerfBtn">Performance</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="modalErrors" class="pipeline-errors" style="display:none"></div>
+        <div class="tab-panel active" id="panelTranscript">
+          <div class="prompt-box" id="modalPrompt"></div>
+          <div class="convo" id="modalConvo"></div>
+        </div>
+        <div class="tab-panel" id="panelAnalysis">
+          <div id="analysisContent"></div>
+        </div>
+        <div class="tab-panel" id="panelPerformance">
+          <div id="perfContent"></div>
+        </div>
+      </div>
+
+      <div class="modal-foot" id="modalFoot"></div>
+    </div>
+  </div>
+
+  <script>
+    let currentPage = 1, totalPages = 1;
+    let _currentCallSid = null;
+
+    function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    function fmtDate(iso) {
+      if (!iso) return '—';
+      // MongoDB datetimes are UTC but isoformat() omits the Z; add it so JS converts to local time
+      const s = (iso.endsWith('Z') || iso.includes('+')) ? iso : iso + 'Z';
+      const d = new Date(s);
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yy = String(d.getFullYear()).slice(-2);
+      const h24 = d.getHours();
+      const ampm = h24 >= 12 ? 'PM' : 'AM';
+      const hh = String(h24 % 12 || 12).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      return `${dd}-${mm}-${yy} ${hh}:${min} ${ampm}`;
+    }
+    function fmtDur(s) { if (!s) return '—'; return s < 60 ? `${s}s` : `${Math.floor(s/60)}m ${s%60}s`; }
+
+    function getDuration(c) {
+      if (c.duration_seconds) return c.duration_seconds;
+      if (c.started_at && c.ended_at) {
+        const s = new Date(c.started_at.endsWith('Z') ? c.started_at : c.started_at + 'Z');
+        const e = new Date(c.ended_at.endsWith('Z') ? c.ended_at : c.ended_at + 'Z');
+        const d = Math.round((e - s) / 1000);
+        return d > 0 ? d : null;
+      }
+      return null;
+    }
+
+    function adaptMetrics(c) {
+      if (c.overall_metrics) {
+        const om = c.overall_metrics;
+        const pm = om.plugin_metrics || {};
+        const rt  = om.realtime_metrics || null;
+        const tok = om.total_tokens;
+        // For realtime, tokens come from realtime_metrics; for pipeline, from total_tokens
+        const total  = rt ? (rt.total_tokens || 0)        : (typeof tok === 'object' ? (tok.combined || tok.total || 0) : (tok || 0));
+        const input  = rt ? (rt.total_input_tokens  || 0) : (typeof tok === 'object' ? (tok.input  || 0) : 0);
+        const output = rt ? (rt.total_output_tokens || 0) : (typeof tok === 'object' ? (tok.output || 0) : 0);
+        // ms values stored directly — no conversion needed
+        return {
+          avg_response_latency_ms: om.avg_response_latency_ms ?? null,
+          avg_llm_ttfb_ms:         om.avg_llm_ttfb_ms ?? null,
+          avg_tts_ttfb_ms:         om.avg_tts_ttfb_ms ?? null,
+          avg_stt_ttfb_ms:         om.avg_stt_ttfb_ms ?? 0,
+          avg_llm_duration_ms:     om.avg_llm_duration_ms ?? null,
+          avg_tts_duration_ms:     om.avg_tts_duration_ms ?? null,
+          turns:                   om.total_turns ?? null,
+          total_tokens:            total  || null,
+          total_prompt_tokens:     input  || null,
+          total_completion_tokens: output || null,
+          total_tts_chars:         om.tts_total_characters || null,
+          tts_total_audio_s:       om.tts_total_audio_duration_s || null,
+          _livekit: true,
+          _is_realtime: !!rt,
+        };
+      }
+      return c.metrics || null;
+    }
+
+    function cleanContent(raw) {
+      if (typeof raw !== 'string') return JSON.stringify(raw ?? '');
+      if (raw.startsWith("['") && raw.endsWith("']")) return raw.slice(2, -2);
+      return raw;
+    }
+
+    function resolveMode(c) {
+      return c.engine_mode || (c.livekit_room_name || c.overall_metrics ? 'livekit' : 'pipeline');
+    }
+
+    function engineModeBadge(c) {
+      const m     = resolveMode(c);
+      const cls   = { livekit: 'livekit', livekit_realtime: 'livekit_realtime', realtime: 'realtime', pipeline: 'pipeline' }[m] || 'pipeline';
+      const label = { livekit: 'LiveKit', livekit_realtime: 'LK Realtime',    realtime: 'Realtime', pipeline: 'Pipeline' }[m] || m;
+      return `<span class="engine-badge ${cls}">${label}</span>`;
+    }
+
+    function statusPill(s) {
+      const cls = {completed:'pill-completed', initiated:'pill-initiated', 'in-progress':'pill-in-progress'}[s] || 'pill-initiated';
+      return `<span class="pill ${cls}">${s}</span>`;
+    }
+
+    function analysisPill(a) {
+      if (!a) return `<span class="pill pill-analysis-pending">pending</span>`;
+      const st = a.status || 'pending';
+      const labels = { done: `&#10003; ${a.score ? a.score+'/10' : 'done'}`, processing: 'analysing...', failed: 'failed', pending: 'pending' };
+      const cls = { done:'pill-analysis-done', processing:'pill-analysis-processing', failed:'pill-analysis-failed', pending:'pill-analysis-pending' }[st] || 'pill-analysis-pending';
+      return `<span class="pill ${cls}">${labels[st] || st}</span>`;
+    }
+
+    async function loadStats() {
+      try {
+        const r = await fetch('/api/reports/stats'); const d = await r.json();
+        document.getElementById('sTotalCalls').textContent = d.total_calls;
+        document.getElementById('sCompleted').textContent = d.completed_calls;
+        document.getElementById('sAvgDur').textContent = d.avg_duration_seconds;
+        document.getElementById('sTotalDur').textContent = Math.round(d.total_duration_seconds / 60);
+        document.getElementById('sRec').textContent = d.calls_with_recording;
+      } catch {}
+    }
+
+    async function loadCalls(page = 1) {
+      if (page < 1 || page > totalPages) return;
+      currentPage = page;
+      const status = document.getElementById('statusFilter').value;
+      const qs = new URLSearchParams({ page, limit: 20, ...(status && { status }) });
+      const r = await fetch(`/api/reports/calls?${qs}`); const d = await r.json();
+      totalPages = Math.max(1, Math.ceil(d.total / d.limit));
+      document.getElementById('pageInfo').textContent = `${d.total} calls — page ${page} of ${totalPages}`;
+      document.getElementById('prevBtn').disabled = page <= 1;
+      document.getElementById('nextBtn').disabled = page >= totalPages;
+      const tbody = document.getElementById('callsBody');
+      if (!d.calls.length) { tbody.innerHTML = '<tr><td colspan="8" class="empty">No calls found</td></tr>'; return; }
+      tbody.innerHTML = d.calls.map(c => `
+        <tr onclick="openModal('${c.call_sid}')">
+          <td>${fmtDate(c.started_at)}</td>
+          <td style="color:var(--heading);font-weight:600">${esc(c.to || '—')}</td>
+          <td>${c.agent_name ? `<span style="font-weight:600;color:var(--heading)">${esc(c.agent_name)}</span>` : `<span style="color:var(--muted)">${esc(c.speaker || '—')}</span>`}${engineModeBadge(c)}</td>
+          <td>${fmtDur(getDuration(c))}</td>
+          <td style="text-align:center">${c.barge_in_count != null ? c.barge_in_count : '—'}</td>
+          <td>${statusPill(c.status)}</td>
+          <td>${analysisPill(c.analysis)}</td>
+          <td>${c.recording_url ? `<a class="rec-link" href="${c.recording_url}" target="_blank" onclick="event.stopPropagation()">&#9654; Play</a>` : '<span style="color:var(--border)">—</span>'}</td>
+        </tr>`).join('');
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      if (tab === 'transcript') {
+        document.querySelector('.tab-btn:nth-child(1)').classList.add('active');
+        document.getElementById('panelTranscript').classList.add('active');
+      } else if (tab === 'analysis') {
+        document.getElementById('tabAnalysisBtn').classList.add('active');
+        document.getElementById('panelAnalysis').classList.add('active');
+      } else {
+        document.getElementById('tabPerfBtn').classList.add('active');
+        document.getElementById('panelPerformance').classList.add('active');
+      }
+    }
+
+    function renderPerformance(c) {
+      const m  = adaptMetrics(c);
+      const el = document.getElementById('perfContent');
+      if (!m || (m.turns == null && m.avg_response_latency_ms == null && m.total_tokens == null)) {
+        el.innerHTML = '<div class="empty">No performance data — available for calls after this feature was deployed.</div>';
+        return;
+      }
+
+      const fmt = v => v != null ? v : '—';
+      const fmtMs = v => v != null ? `${v}<span class="perf-unit">ms</span>` : '—';
+
+      const isLKRT = m._is_realtime;
+      // Latency bars — max scale is 2000ms
+      const maxMs = 2000;
+      const barDefs = isLKRT
+        ? [{ label: 'Avg TTFT', val: m.avg_response_latency_ms }]
+        : [
+            { label: 'STT',   val: m.avg_stt_ttfb_ms },
+            { label: 'LLM',   val: m.avg_llm_ttfb_ms },
+            { label: 'TTS',   val: m.avg_tts_ttfb_ms },
+            { label: 'Total', val: m.avg_response_latency_ms },
+          ];
+      const bars = barDefs.map(r => {
+        const pct = r.val != null ? Math.min(100, Math.round(r.val / maxMs * 100)) : 0;
+        const color = (r.label === 'Total' || isLKRT) ? 'var(--green)' : 'var(--navy)';
+        return `<div class="latency-row">
+          <span class="latency-label">${r.label}</span>
+          <div class="latency-bar-bg"><div class="latency-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+          <span class="latency-val">${r.val != null ? r.val + ' ms' : '—'}</span>
+        </div>`;
+      }).join('');
+
+      const promptLabel     = isLKRT ? 'Input tokens'      : 'Prompt tokens';
+      const completionLabel = isLKRT ? 'Output tokens'     : 'Completion tokens';
+      const inputTok        = m.total_input_tokens  || m.total_prompt_tokens;
+      const outputTok       = m.total_output_tokens || m.total_completion_tokens;
+
+      el.innerHTML = `
+        <div class="perf-grid">
+          <div class="perf-card"><div class="perf-label">Avg Response Latency</div><div class="perf-value">${fmtMs(m.avg_response_latency_ms)}</div></div>
+          <div class="perf-card"><div class="perf-label">Turns</div><div class="perf-value">${fmt(m.turns)}</div></div>
+          <div class="perf-card"><div class="perf-label">Total Tokens</div><div class="perf-value">${fmt(m.total_tokens)}</div></div>
+          ${!isLKRT ? `<div class="perf-card"><div class="perf-label">TTS Characters</div><div class="perf-value">${fmt(m.total_tts_chars)}</div></div>` : ''}
+        </div>
+
+        <div class="perf-section-title">Avg Latency Breakdown (per turn)</div>
+        <div class="latency-bar-wrap">${bars}</div>
+
+        <div class="perf-section-title">Token Usage</div>
+        <div>
+          <div class="token-row"><span class="token-key">${promptLabel}</span><span class="token-val">${fmt(inputTok)}</span></div>
+          <div class="token-row"><span class="token-key">${completionLabel}</span><span class="token-val">${fmt(outputTok)}</span></div>
+          <div class="token-row"><span class="token-key">Total tokens</span><span class="token-val">${fmt(m.total_tokens)}</span></div>
+          ${!isLKRT ? `<div class="token-row"><span class="token-key">TTS characters synthesised</span><span class="token-val">${fmt(m.total_tts_chars)}</span></div>` : ''}
+        </div>`;
+    }
+
+    function renderAnalysis(c) {
+      const a = c.analysis || {};
+      const st = a.status || 'pending';
+      const el = document.getElementById('analysisContent');
+
+      if (st === 'pending' || st === 'processing') {
+        const isProc = st === 'processing';
+        el.innerHTML = `
+          <div class="analysis-wrap">
+            <div class="analysis-status-bar">
+              <span class="analysis-status-label">Analysis Status</span>
+              ${isProc
+                ? `<span class="analysis-spinner"><span class="spinner"></span> Analysing call...</span>`
+                : `<span class="pill pill-analysis-pending">Waiting for recording</span>`}
+            </div>
+            ${!isProc ? `<div class="empty">Analysis runs automatically after the recording is ready.<br>You can also trigger it manually below.</div>` : ''}
+          </div>`;
+        document.getElementById('modalFoot').innerHTML = renderFoot(c, st);
+        return;
+      }
+
+      if (st === 'failed') {
+        el.innerHTML = `
+          <div class="analysis-wrap">
+            <div class="analysis-status-bar">
+              <span class="analysis-status-label">Analysis Status</span>
+              <span class="pill pill-analysis-failed">Failed</span>
+            </div>
+            <div class="summary-text" style="color:#dc2626">${a.error || 'Unknown error'}</div>
+          </div>`;
+        document.getElementById('modalFoot').innerHTML = renderFoot(c, st);
+        return;
+      }
+
+      // done
+      const scoreColor = a.score >= 8 ? '#16a34a' : a.score >= 5 ? '#d97706' : '#dc2626';
+      const intentsHtml = (a.intents || []).length
+        ? (a.intents).map(i => `<span class="intent-tag">${i}</span>`).join('')
+        : '<span style="color:var(--muted);font-size:12px">No intents detected</span>';
+
+      const kiEntries = Object.entries(a.key_info || {});
+      const keyInfoHtml = kiEntries.length
+        ? `<div class="key-info-grid">${kiEntries.map(([k,v]) => `<div class="ki-key">${k}</div><div class="ki-val">${v}</div>`).join('')}</div>`
+        : '<span style="color:var(--muted);font-size:12px">—</span>';
+
+      el.innerHTML = `
+        <div class="analysis-wrap">
+          <div class="score-row">
+            <div class="score-circle" style="border-color:${scoreColor};color:${scoreColor}">${a.score}/10</div>
+            <div class="score-reason">${a.score_reason || ''}</div>
+          </div>
+
+          <div class="analysis-section">
+            <div class="analysis-section-title">Summary</div>
+            <div class="summary-text">${a.summary || '—'}</div>
+          </div>
+
+          <div class="analysis-section">
+            <div class="analysis-section-title">Intents Detected</div>
+            <div class="intents-list">${intentsHtml}</div>
+          </div>
+
+          <div class="analysis-section">
+            <div class="analysis-section-title">Key Information</div>
+            ${keyInfoHtml}
+          </div>
+
+          ${a.recording_transcript ? `
+          <div class="analysis-section">
+            <div class="analysis-section-title">Recording Transcript</div>
+            <div class="summary-text" style="font-size:12px;white-space:pre-wrap">${a.recording_transcript}</div>
+          </div>` : ''}
+        </div>`;
+      document.getElementById('modalFoot').innerHTML = renderFoot(c, st);
+    }
+
+    function renderFoot(c, analysisStatus) {
+      const parts = [];
+      if (c.recording_url) parts.push(`<a class="rec-link" href="${c.recording_url}" target="_blank">&#9654; Open Recording</a>`);
+      if (analysisStatus !== 'processing') {
+        const label = analysisStatus === 'done' ? 'Re-analyse' : 'Retry Analysis';
+        parts.push(`<button class="btn-retry" id="retryBtn" onclick="retryAnalysis('${c.call_sid}')">${label}</button>`);
+      }
+      return parts.join('');
+    }
+
+    async function retryAnalysis(callSid) {
+      const btn = document.getElementById('retryBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Starting...'; }
+      try {
+        const r = await fetch(`/api/reports/calls/${callSid}/analyze`, { method: 'POST' });
+        const d = await r.json();
+        if (d.status === 'started' || d.status === 'processing') {
+          // Refresh the modal to show processing state
+          await openModal(callSid);
+        }
+      } catch {
+        if (btn) { btn.disabled = false; btn.textContent = 'Retry Analysis'; }
+      }
+    }
+
+    async function openModal(callSid) {
+      _currentCallSid = callSid;
+      const r = await fetch(`/api/reports/calls/${callSid}`); if (!r.ok) return; const c = await r.json();
+      document.getElementById('modalTitle').textContent = `Call — ${c.to || callSid}`;
+      const agentLabel = c.agent_name || c.speaker || '—';
+      const bargeStr = c.barge_in_count != null ? ` · ${c.barge_in_count} barge-in${c.barge_in_count !== 1 ? 's' : ''}` : '';
+      document.getElementById('modalMeta').textContent = `${fmtDate(c.started_at)}  ·  ${fmtDur(getDuration(c))}  ·  ${agentLabel}  ·  ${c.status}${bargeStr}`;
+      document.getElementById('modalPrompt').textContent = c.system_prompt ? `System Prompt: ${c.system_prompt}` : 'Default system prompt';
+      const errBanner = document.getElementById('modalErrors');
+      if (c.pipeline_errors && c.pipeline_errors.length) {
+        errBanner.style.display = '';
+        errBanner.innerHTML = c.pipeline_errors.map(e => `<div class="err-line">⚠ ${esc(e)}</div>`).join('');
+      } else {
+        errBanner.style.display = 'none';
+        errBanner.innerHTML = '';
+      }
+      const convo = c.conversation || [];
+      document.getElementById('modalConvo').innerHTML = convo.length
+        ? convo.map(m => `<div class="turn ${m.role === 'assistant' ? 'assistant' : ''}"><div class="avatar ${m.role === 'assistant' ? 'avatar-ai' : 'avatar-user'}">${m.role === 'assistant' ? 'AI' : 'U'}</div><div class="bubble ${m.role === 'assistant' ? 'bubble-ai' : 'bubble-user'}">${esc(cleanContent(m.content))}</div></div>`).join('')
+        : '<div class="empty">No conversation recorded</div>';
+
+      renderAnalysis(c);
+      renderPerformance(c);
+      switchTab('transcript');
+      document.getElementById('overlay').classList.add('open');
+    }
+
+    function closeModal(e) { if (!e || e.target === document.getElementById('overlay')) document.getElementById('overlay').classList.remove('open'); }
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('overlay').classList.remove('open'); });
+
+    // ── View tabs ─────────────────────────────────────────────────────────────
+    let _chartsLoaded = false;
+    function switchView(view) {
+      document.querySelectorAll('.view-tab').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
+      if (view === 'table') {
+        document.querySelector('.view-tab:nth-child(1)').classList.add('active');
+        document.getElementById('viewTable').classList.add('active');
+      } else {
+        document.querySelector('.view-tab:nth-child(2)').classList.add('active');
+        document.getElementById('viewAnalytics').classList.add('active');
+        if (!_chartsLoaded) { _chartsLoaded = true; loadCharts(); }
+      }
+    }
+
+    function reloadCharts() { loadCharts(); }
+
+    // ── Charts ────────────────────────────────────────────────────────────────
+    function isDark() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
+    function chartColors() {
+      return {
+        navy:    isDark() ? '#3b82f6' : 'rgb(19,81,126)',
+        green:   'rgb(168,214,75)',
+        orange:  isDark() ? '#fb923c' : '#f97316',
+        red:     isDark() ? '#f87171' : '#dc2626',
+        muted:   isDark() ? '#475569' : '#cbd5e1',
+        text:    isDark() ? '#e2e8f0' : '#0d1a26',
+        gridLine:isDark() ? '#162438' : '#e2e8f0',
+      };
+    }
+
+    const _charts = {};
+    function makeChart(id, config) {
+      if (_charts[id]) _charts[id].destroy();
+      _charts[id] = new Chart(document.getElementById(id), config);
+    }
+
+    async function loadCharts() {
+      const period  = parseInt(document.getElementById('chartPeriod').value);
+      const status  = document.getElementById('chartStatusFilter').value;
+      const qs = new URLSearchParams({ limit: 100, ...(status && { status }) });
+      const r = await fetch(`/api/reports/calls?${qs}`);
+      if (!r.ok) return;
+      const d = await r.json();
+
+      // Filter by period client-side (period=0 means all time)
+      const cutoff = period > 0 ? new Date(Date.now() - period * 86400000) : null;
+      const calls = (d.calls || []).filter(call => {
+        if (!cutoff || !call.started_at) return true;
+        const s = call.started_at.endsWith('Z') ? call.started_at : call.started_at + 'Z';
+        return new Date(s) >= cutoff;
+      });
+
+      const c = chartColors();
+      const baseOpts = {
+        responsive: true, maintainAspectRatio: true,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: c.text, font: { size: 10 } }, grid: { color: c.gridLine } },
+          y: { ticks: { color: c.text, font: { size: 10 } }, grid: { color: c.gridLine }, beginAtZero: true },
+        },
+      };
+
+      // 1. Calls per day
+      const numDays = period > 0 ? period : 30;
+      document.getElementById('chartCallsPerDayTitle').textContent =
+        period > 0 ? `Calls per Day — Last ${period} Days` : 'Calls per Day — Last 30 Days';
+      const days = Array.from({ length: numDays }, (_, i) => {
+        const d = new Date(); d.setDate(d.getDate() - (numDays - 1 - i)); d.setHours(0,0,0,0); return d;
+      });
+      const dayLabels = days.map(d => `${String(d.getDate()).padStart(2,'0')}-${String(d.getMonth()+1).padStart(2,'0')}`);
+      const callsPerDay = days.map(day => {
+        const next = new Date(day); next.setDate(next.getDate() + 1);
+        return calls.filter(call => {
+          if (!call.started_at) return false;
+          const s = call.started_at.endsWith('Z') ? call.started_at : call.started_at + 'Z';
+          const t = new Date(s);
+          return t >= day && t < next;
+        }).length;
+      });
+      makeChart('chartCallsPerDay', {
+        type: 'bar',
+        data: { labels: dayLabels, datasets: [{ data: callsPerDay, backgroundColor: c.navy, borderRadius: 4, borderSkipped: false }] },
+        options: baseOpts,
+      });
+
+      // 2. Status donut
+      const statusCounts = calls.reduce((acc, call) => { acc[call.status] = (acc[call.status] || 0) + 1; return acc; }, {});
+      const statusKeys = Object.keys(statusCounts);
+      const statusColMap = { completed: c.green, initiated: c.muted, 'in-progress': c.navy };
+      makeChart('chartStatus', {
+        type: 'doughnut',
+        data: {
+          labels: statusKeys,
+          datasets: [{ data: statusKeys.map(k => statusCounts[k]), backgroundColor: statusKeys.map(k => statusColMap[k] || c.muted), borderWidth: 0, hoverOffset: 4 }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: true, cutout: '65%',
+          plugins: { legend: { display: true, position: 'bottom', labels: { color: c.text, font: { size: 11 }, padding: 10, boxWidth: 12 } } },
+        },
+      });
+
+      // 3. Analysis score distribution (1–10)
+      const scoreBuckets = Array(10).fill(0);
+      calls.forEach(call => { const s = call.analysis && call.analysis.score; if (s) scoreBuckets[s - 1]++; });
+      const scoreLabels = ['1','2','3','4','5','6','7','8','9','10'];
+      const scoreColors = scoreLabels.map((_, i) => i >= 7 ? c.green : i >= 4 ? c.orange : c.red);
+      makeChart('chartScores', {
+        type: 'bar',
+        data: { labels: scoreLabels, datasets: [{ data: scoreBuckets, backgroundColor: scoreColors, borderRadius: 3, borderSkipped: false }] },
+        options: baseOpts,
+      });
+
+      // 4. Avg duration per day
+      const durPerDay = days.map(day => {
+        const next = new Date(day); next.setDate(next.getDate() + 1);
+        const dc = calls.filter(call => {
+          if (!call.started_at || !call.duration_seconds) return false;
+          const s = call.started_at.endsWith('Z') ? call.started_at : call.started_at + 'Z';
+          const t = new Date(s); return t >= day && t < next;
+        });
+        if (!dc.length) return null;
+        return Math.round(dc.reduce((sum, x) => sum + x.duration_seconds, 0) / dc.length);
+      });
+      makeChart('chartDuration', {
+        type: 'line',
+        data: { labels: dayLabels, datasets: [{ data: durPerDay, borderColor: c.navy, backgroundColor: isDark() ? 'rgba(59,130,246,0.1)' : 'rgba(19,81,126,0.08)', fill: true, tension: 0.3, pointRadius: 3, pointBackgroundColor: c.navy, spanGaps: true }] },
+        options: baseOpts,
+      });
+
+      // 5. Calls by assistant (top 6)
+      const agentCounts = calls.reduce((acc, call) => {
+        const name = call.agent_name || 'Unknown';
+        acc[name] = (acc[name] || 0) + 1; return acc;
+      }, {});
+      const topAgents = Object.entries(agentCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      makeChart('chartAgents', {
+        type: 'bar',
+        data: {
+          labels: topAgents.map(([k]) => k.length > 14 ? k.slice(0, 13) + '…' : k),
+          datasets: [{ data: topAgents.map(([, v]) => v), backgroundColor: c.green, borderRadius: 4, borderSkipped: false }],
+        },
+        options: { ...baseOpts, indexAxis: 'y' },
+      });
+
+      // 6. Top intents (from analysis.intents arrays)
+      const intentCounts = {};
+      calls.forEach(call => {
+        const intents = call.analysis && call.analysis.intents;
+        if (Array.isArray(intents)) {
+          intents.forEach(intent => { intentCounts[intent] = (intentCounts[intent] || 0) + 1; });
+        }
+      });
+      const topIntents = Object.entries(intentCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
+      if (topIntents.length) {
+        makeChart('chartIntents', {
+          type: 'bar',
+          data: {
+            labels: topIntents.map(([k, v]) => `${k.length > 26 ? k.slice(0, 25) + '…' : k}  (${v})`),
+            datasets: [{ data: topIntents.map(([, v]) => v), backgroundColor: c.navy, borderRadius: 4, borderSkipped: false }],
+          },
+          options: {
+            ...baseOpts, indexAxis: 'y',
+            maintainAspectRatio: false,
+            scales: {
+              x: { display: false, grid: { display: false } },
+              y: { ticks: { color: c.text, font: { size: 12 } }, grid: { display: false } },
+            },
+          },
+        });
+        document.getElementById('chartIntents').closest('.chart-card').style.display = '';
+      } else {
+        document.getElementById('chartIntents').closest('.chart-card').style.display = 'none';
+      }
+    }
+
+    loadStats(); loadCalls(1);
+
+  </script>
+  <script src="/static/footer.js"></script>
+  <script src="/static/auth-guard.js"></script>
+</body>
+</html>

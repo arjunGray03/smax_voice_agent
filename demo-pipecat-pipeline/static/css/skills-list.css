@@ -1,0 +1,53 @@
+.grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px; margin: 0 40px 48px; padding: 0;
+}
+
+.skill-card {
+  background: var(--card); border: 1.5px solid var(--border);
+  border-radius: 12px; padding: 20px 22px;
+  display: flex; flex-direction: column; gap: 12px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.skill-card:hover { border-color: var(--navy); box-shadow: 0 4px 20px rgba(19, 81, 126, 0.1); }
+[data-theme="dark"] .skill-card:hover { box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3); }
+
+.skill-name { font-size: 15px; font-weight: 700; color: var(--heading); }
+
+.tool-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 10px; font-weight: 700; color: var(--navy);
+  text-transform: uppercase; letter-spacing: 0.06em;
+  background: var(--green); border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+}
+[data-theme="dark"] .tool-pill { color: #060c16; }
+
+.skill-meta { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.skill-nodes { font-size: 11px; color: var(--muted); }
+
+.empty-icon { font-size: 36px; margin-bottom: 12px; opacity: 0.4; }
+
+.btn-ai {
+  background: none; color: var(--navy);
+  border: 1.5px solid var(--navy); border-radius: 8px; padding: 9px 18px;
+  font-size: 13px; font-weight: 700; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  transition: background 0.15s;
+}
+.btn-ai:hover { background: rgba(19, 81, 126, 0.06); }
+[data-theme="dark"] .btn-ai { color: #60a5fa; border-color: #1e4a7a; }
+[data-theme="dark"] .btn-ai:hover { background: rgba(96, 165, 250, 0.08); }
+
+/* Generate modal (flat layout — no head/body/foot) */
+.modal { max-width: 520px; border-radius: 14px; padding: 28px 28px 24px; display: block; max-height: none; }
+.modal h2 { font-size: 16px; font-weight: 700; color: var(--heading); margin-bottom: 6px; }
+.modal p { font-size: 13px; color: var(--muted); margin-bottom: 18px; line-height: 1.5; }
+.modal textarea { height: 120px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.btn-cancel { padding: 8px 18px; }
+.btn-generate {
+  background: var(--green); color: var(--navy); border: none;
+  border-radius: 8px; padding: 8px 20px; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.btn-generate:hover { background: rgb(148, 192, 58); }
+.btn-generate:disabled { opacity: 0.5; cursor: not-allowed; }

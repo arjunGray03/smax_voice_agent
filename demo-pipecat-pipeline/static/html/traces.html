@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/nav.css" />
+  <link rel="stylesheet" href="/static/css/common.css" />
+  <link rel="stylesheet" href="/static/css/traces.css" />
+  <title>Traces — talkk.ai</title>
+  <script>(function(){var t=localStorage.getItem('talkk-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <script src="/static/nav.js"></script>
+
+  <div class="trc-page">
+
+    <div class="trc-header">
+      <div>
+        <h1 class="trc-title">Traces</h1>
+        <p class="trc-sub">Per-call pipeline observability — latency, tokens, errors and conversation.</p>
+      </div>
+      <div class="trc-filters">
+        <select class="trc-filter-select" id="fMode" onchange="applyFilters()">
+          <option value="">All Modes</option>
+          <option value="pipeline">Pipeline</option>
+          <option value="realtime">Realtime</option>
+          <option value="livekit">LiveKit</option>
+        </select>
+        <select class="trc-filter-select" id="fDir" onchange="applyFilters()">
+          <option value="">All Directions</option>
+          <option value="inbound">Inbound</option>
+          <option value="outbound">Outbound</option>
+        </select>
+        <select class="trc-filter-select" id="fErr" onchange="applyFilters()">
+          <option value="">All Calls</option>
+          <option value="errors">Has Errors</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="tableWrap"></div>
+
+    <div class="trc-pagination" id="pagination" style="display:none">
+      <button class="trc-page-btn" id="btnPrev" onclick="changePage(-1)">← Prev</button>
+      <span id="pageInfo"></span>
+      <button class="trc-page-btn" id="btnNext" onclick="changePage(1)">Next →</button>
+    </div>
+
+  </div>
+
+  <script>
+    let _calls   = [];
+    let _page    = 1;
+    let _total   = 0;
+    const LIMIT  = 50;
+    let _expanded = {};  // call_sid → conversation data (null = loading)
+
+    // ── Bootstrap ────────────────────────────────────────────────
+    async function init() {
+      await loadPage(1);
+    }
+
+    async function loadPage(p) {
+      _page = p;
+      document.getElementById('tableWrap').innerHTML = `<div class="trc-empty"><div class="trc-empty-icon">⏳</div><div class="trc-empty-title">Loading…</div></div>`;
+
+      const params = new URLSearchParams({ page: p, limit: LIMIT, status: 'completed' });
+      const fMode = document.getElementById('fMode').value;
+      const fDir  = document.getElementById('fDir').value;
+
+      try {
+        const data = await fetch(`/api/reports/calls?${params}`).then(r => r.json());
+        let calls = data.calls || [];
+
+        // Client-side filters (engine_mode, direction, has errors)
+        if (fMode) calls = calls.filter(c => (c.engine_mode || 'pipeline') === fMode);
+        if (fDir)  calls = calls.filter(c => c.direction === fDir);
+        if (document.getElementById('fErr').value === 'errors')
+          calls = calls.filter(c => (c.pipeline_errors || []).length > 0);
+
+        _calls = calls;
+        _total = data.total;
+        _expanded = {};
+        render();
+        renderPagination(data.total, p);
+      } catch {
+        document.getElementById('tableWrap').innerHTML = `<div class="trc-empty"><div class="trc-empty-icon">⚠️</div><div class="trc-empty-title">Failed to load traces</div></div>`;
+      }
+    }
+
+    function applyFilters() { loadPage(1); }
+    function changePage(d) { loadPage(_page + d); }
+
+    // ── Render table ─────────────────────────────────────────────
+    function render() {
+      if (!_calls.length) {
+        document.getElementById('tableWrap').innerHTML = `
+          <div class="trc-empty">
+            <div class="trc-empty-icon">🔍</div>
+            <div class="trc-empty-title">No traces found</div>
+            <div class="trc-empty-sub">Completed calls with pipeline data will appear here.</div>
+          </div>`;
+        return;
+      }
+
+      const rows = _calls.map(c => renderRow(c)).join('');
+      document.getElementById('tableWrap').innerHTML = `
+        <div class="trc-table-wrap">
+          <table class="trc-table">
+            <thead>
+              <tr>
+                <th class="trc-th"></th>
+                <th class="trc-th">Time</th>
+                <th class="trc-th">Agent</th>
+                <th class="trc-th">Direction</th>
+                <th class="trc-th">Mode</th>
+                <th class="trc-th">Turns</th>
+                <th class="trc-th">Avg Latency</th>
+                <th class="trc-th">Tokens</th>
+                <th class="trc-th">Errors</th>
+              </tr>
+            </thead>
+            <tbody id="tbody">${rows}</tbody>
+          </table>
+        </div>`;
+    }
+
+    function renderRow(c) {
+      const sid      = c.call_sid || c._id;
+      const m        = adaptMetrics(c) || {};
+      const errors   = c.pipeline_errors || [];
+      // Fall back to livekit if no engine_mode but livekit_room_name or overall_metrics present (old records)
+      const mode     = c.engine_mode || (c.livekit_room_name || c.overall_metrics ? 'livekit' : 'pipeline');
+      const turns    = m.turns != null ? m.turns : '—';
+      const latency  = m.avg_response_latency_ms != null ? m.avg_response_latency_ms + ' ms' : '—';
+      const tokens   = m.total_tokens != null ? fmtNum(m.total_tokens) : '—';
+      const errCell  = errors.length
+        ? `<span class="err-dot"></span>${errors.length}`
+        : `<span style="color:var(--muted)">—</span>`;
+      const time     = c.started_at ? fmtTime(c.started_at) : '—';
+      const agent    = c.agent_name || '—';
+      const dir      = c.direction || '—';
+      const modeLabels = { livekit: 'LiveKit', livekit_realtime: 'LK Realtime', realtime: 'Realtime', pipeline: 'Pipeline' };
+      const modeBadge = `<span class="mode-badge ${mode}">${modeLabels[mode] || mode}</span>`;
+
+      return `<tr class="trc-tr" id="row-${esc(sid)}">
+        <td class="trc-td">
+          <button class="trc-expand-btn" onclick="toggleExpand('${esc(sid)}')">
+            <span class="trc-expand-arrow">▶</span>
+          </button>
+        </td>
+        <td class="trc-td" style="white-space:nowrap;font-size:12px">${esc(time)}</td>
+        <td class="trc-td" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(agent)}">${esc(agent)}</td>
+        <td class="trc-td" style="text-transform:capitalize">${esc(dir)}</td>
+        <td class="trc-td">${modeBadge}</td>
+        <td class="trc-td">${turns}</td>
+        <td class="trc-td">${esc(String(latency))}</td>
+        <td class="trc-td">${esc(String(tokens))}</td>
+        <td class="trc-td">${errCell}</td>
+      </tr>
+      <tr class="trc-detail-row" id="detail-${esc(sid)}" style="display:none">
+        <td class="trc-detail-cell" colspan="9">
+          <div class="trc-detail-inner" id="detail-inner-${esc(sid)}">
+            <div style="padding:20px;color:var(--muted);font-size:13px">Loading…</div>
+          </div>
+        </td>
+      </tr>`;
+    }
+
+    // ── Expand / collapse ─────────────────────────────────────────
+    async function toggleExpand(sid) {
+      const row    = document.getElementById(`row-${sid}`);
+      const detail = document.getElementById(`detail-${sid}`);
+      const isOpen = detail.style.display !== 'none';
+
+      if (isOpen) {
+        detail.style.display = 'none';
+        row.classList.remove('expanded');
+        return;
+      }
+
+      row.classList.add('expanded');
+      detail.style.display = '';
+
+      // Find call data
+      const c = _calls.find(x => (x.call_sid || x._id) === sid);
+      if (!c) return;
+
+      // Fetch conversation if not cached
+      if (!_expanded[sid]) {
+        try {
+          const full = await fetch(`/api/reports/calls/${encodeURIComponent(sid)}`).then(r => r.json());
+          _expanded[sid] = full.conversation || [];
+        } catch {
+          _expanded[sid] = [];
+        }
+      }
+
+      renderDetail(sid, c, _expanded[sid]);
+    }
+
+    function renderDetail(sid, c, conversation) {
+      const m      = adaptMetrics(c) || {};
+      const errors = c.pipeline_errors || [];
+      const mode   = c.engine_mode || (c.livekit_room_name || c.overall_metrics ? 'livekit' : 'pipeline');
+      const isRT   = mode === 'realtime';
+      const isLKRT = mode === 'livekit_realtime';
+      const isLK   = mode === 'livekit';
+
+      // Latency waterfall
+      const maxMs = Math.max(
+        m.avg_response_latency_ms || 0,
+        (m.avg_stt_ttfb_ms || 0) + (m.avg_llm_ttfb_ms || 0) + (m.avg_tts_ttfb_ms || 0),
+        1
+      );
+
+      function bar(label, ms, cls) {
+        if (ms == null || isNaN(ms)) {
+          return `<div class="latency-row">
+            <span class="latency-row-label">${label}</span>
+            <div class="latency-bar-track"></div>
+            <span class="latency-row-val na-muted">N/A</span>
+          </div>`;
+        }
+        const pct = Math.min(100, Math.round((ms / maxMs) * 100));
+        return `<div class="latency-row">
+          <span class="latency-row-label">${label}</span>
+          <div class="latency-bar-track"><div class="latency-bar-fill ${cls}" style="width:${pct}%"></div></div>
+          <span class="latency-row-val">${ms} ms</span>
+        </div>`;
+      }
+
+      const sttLabel = isLK ? 'STT (dur)' : 'STT';
+      // livekit_realtime has no STT/TTS plugins — only show TTFT
+      const waterfallHtml = `
+        <div class="latency-wrap">
+          ${bar(isLKRT ? 'Avg TTFT' : 'Total', m.avg_response_latency_ms, 'total')}
+          ${(isRT || isLKRT) ? '' : bar(sttLabel, m.avg_stt_ttfb_ms, 'stt')}
+          ${isLKRT ? '' : bar('LLM', m.avg_llm_ttfb_ms, 'llm')}
+          ${(isRT || isLKRT) ? '' : bar('TTS', m.avg_tts_ttfb_ms, 'tts')}
+        </div>`;
+
+      // Tokens — realtime/livekit use input/output labels; pipeline uses prompt/completion
+      let tokensHtml = '';
+      if (m.total_tokens != null) {
+        const useInputLabel = isRT || isLK || isLKRT;
+        const promptLabel  = useInputLabel ? 'Input'  : 'Prompt';
+        const compLabel    = useInputLabel ? 'Output' : 'Completion';
+        const promptTokens = m.total_input_tokens  || m.total_prompt_tokens     || 0;
+        const compTokens   = m.total_output_tokens || m.total_completion_tokens || 0;
+        tokensHtml = `
+          <div class="token-grid">
+            <div class="token-cell">
+              <div class="token-cell-val">${fmtNum(promptTokens)}</div>
+              <div class="token-cell-lbl">${promptLabel}</div>
+            </div>
+            <div class="token-cell">
+              <div class="token-cell-val">${fmtNum(compTokens)}</div>
+              <div class="token-cell-lbl">${compLabel}</div>
+            </div>
+            <div class="token-cell">
+              <div class="token-cell-val">${fmtNum(m.total_tokens || 0)}</div>
+              <div class="token-cell-lbl">Total</div>
+            </div>
+          </div>`;
+      } else {
+        tokensHtml = `<span class="na-muted">No token data.</span>`;
+      }
+
+      // Errors
+      let errHtml = '';
+      if (errors.length) {
+        errHtml = `<ul class="trc-error-list">${errors.map(e => `<li class="trc-error-item">${esc(e)}</li>`).join('')}</ul>`;
+      } else {
+        errHtml = `<span style="color:var(--muted);font-size:12px">No pipeline errors recorded.</span>`;
+      }
+
+      // Conversation
+      let convoHtml = '';
+      if (conversation && conversation.length) {
+        convoHtml = conversation.map(msg => {
+          const role  = msg.role === 'user' ? 'user' : 'assistant';
+          const label = role === 'user' ? 'User' : 'Agent';
+          const text  = cleanContent(msg.content);
+          return `<div class="trc-bubble ${role}">
+            <div class="trc-bubble-role">${label}</div>
+            ${esc(text)}
+          </div>`;
+        }).join('');
+      } else {
+        convoHtml = `<span style="color:var(--muted);font-size:12px">No conversation recorded.</span>`;
+      }
+
+      document.getElementById(`detail-inner-${sid}`).innerHTML = `
+        <div class="trc-detail-section">
+          <div>
+            <div class="trc-detail-label">Avg Latency Breakdown</div>
+            ${waterfallHtml}
+          </div>
+          <div>
+            <div class="trc-detail-label" style="margin-top:14px">Token Usage</div>
+            ${tokensHtml}
+          </div>
+          <div>
+            <div class="trc-detail-label" style="margin-top:14px">Pipeline Errors</div>
+            ${errHtml}
+          </div>
+        </div>
+        <div class="trc-detail-section">
+          <div class="trc-detail-label">Conversation</div>
+          <div class="trc-convo">${convoHtml}</div>
+        </div>`;
+    }
+
+    // ── Pagination ────────────────────────────────────────────────
+    function renderPagination(total, page) {
+      const pages = Math.ceil(total / LIMIT);
+      const pg = document.getElementById('pagination');
+      if (pages <= 1) { pg.style.display = 'none'; return; }
+      pg.style.display = '';
+      document.getElementById('pageInfo').textContent = `Page ${page} of ${pages}`;
+      document.getElementById('btnPrev').disabled = page <= 1;
+      document.getElementById('btnNext').disabled = page >= pages;
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────
+    function esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso.endsWith('Z') ? iso : iso + 'Z');
+      return d.toLocaleString(undefined, { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+    }
+
+    function fmtNum(n) {
+      return Number(n).toLocaleString();
+    }
+
+    function getDuration(c) {
+      if (c.duration_seconds) return c.duration_seconds;
+      if (c.started_at && c.ended_at) {
+        const s = new Date(c.started_at.endsWith('Z') ? c.started_at : c.started_at + 'Z');
+        const e = new Date(c.ended_at.endsWith('Z') ? c.ended_at : c.ended_at + 'Z');
+        const d = Math.round((e - s) / 1000);
+        return d > 0 ? d : null;
+      }
+      return null;
+    }
+
+    function adaptMetrics(c) {
+      if (c.overall_metrics) {
+        const om  = c.overall_metrics;
+        const rt  = om.realtime_metrics || null;
+        const tok = om.total_tokens;
+        // For realtime, tokens are in realtime_metrics; for pipeline, in total_tokens
+        const total  = rt ? (rt.total_tokens || 0)        : (typeof tok === 'object' ? (tok.combined || tok.total || 0) : (tok || 0));
+        const input  = rt ? (rt.total_input_tokens  || 0) : (typeof tok === 'object' ? (tok.input  || 0) : 0);
+        const output = rt ? (rt.total_output_tokens || 0) : (typeof tok === 'object' ? (tok.output || 0) : 0);
+        // ms values stored directly — no conversion needed
+        return {
+          avg_response_latency_ms: om.avg_response_latency_ms ?? null,
+          avg_llm_ttfb_ms:         om.avg_llm_ttfb_ms ?? null,
+          avg_tts_ttfb_ms:         om.avg_tts_ttfb_ms ?? null,
+          avg_stt_ttfb_ms:         om.avg_stt_ttfb_ms ?? 0,
+          avg_llm_duration_ms:     om.avg_llm_duration_ms ?? null,
+          avg_tts_duration_ms:     om.avg_tts_duration_ms ?? null,
+          turns:                   om.total_turns ?? null,
+          total_tokens:            total  || null,
+          total_prompt_tokens:     input  || null,
+          total_completion_tokens: output || null,
+          total_input_tokens:      input  || null,
+          total_output_tokens:     output || null,
+          total_tts_chars:         om.tts_total_characters || null,
+          tts_total_audio_s:       om.tts_total_audio_duration_s || null,
+          _livekit: true,
+          _is_realtime: !!rt,
+        };
+      }
+      return c.metrics || null;
+    }
+
+    function cleanContent(raw) {
+      if (typeof raw !== 'string') return JSON.stringify(raw ?? '');
+      if (raw.startsWith("['") && raw.endsWith("']")) return raw.slice(2, -2);
+      return raw;
+    }
+
+    init();
+  </script>
+  <script src="/static/auth-guard.js"></script>
+</body>
+</html>

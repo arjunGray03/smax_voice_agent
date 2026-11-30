@@ -1,0 +1,41 @@
+.page { flex: 1; display: flex; align-items: center; justify-content: center; padding: 48px 24px; }
+
+.card {
+  background: var(--card); border: 1.5px solid var(--border);
+  border-radius: 16px; padding: 36px 40px;
+  width: 100%; max-width: 480px;
+  box-shadow: 0 4px 24px rgba(19, 81, 126, 0.08);
+}
+[data-theme="dark"] .card { box-shadow: none; }
+
+h1 { font-size: 20px; margin-bottom: 24px; }
+
+.checks { display: flex; flex-direction: column; gap: 10px; }
+.check-row {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 9px; padding: 13px 16px;
+}
+.check-label { font-size: 14px; font-weight: 600; color: var(--heading); }
+.check-sub   { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; padding: 4px 11px; border-radius: 999px; }
+.badge.ok      { background: var(--green); color: var(--navy); }
+.badge.fail    { background: #fee2e2; color: #991b1b; }
+.badge.pending { background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
+[data-theme="dark"] .badge.fail { background: #2d0a0a; color: #f87171; }
+
+.dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.dot.spin { background: transparent; border: 2px solid currentColor; border-top-color: transparent; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.footer { margin-top: 20px; display: flex; align-items: center; justify-content: space-between; }
+.last-checked { font-size: 11px; color: var(--muted); }
+
+button.refresh {
+  background: var(--card); border: 1.5px solid var(--border); color: var(--heading);
+  border-radius: 7px; padding: 7px 16px; font-size: 12px; font-weight: 600;
+  cursor: pointer; font-family: inherit; transition: border-color 0.15s;
+}
+button.refresh:hover { border-color: var(--navy); }
+button.refresh:disabled { opacity: 0.4; cursor: not-allowed; }

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/nav.css" />
+  <link rel="stylesheet" href="/static/css/footer.css" />
+  <link rel="stylesheet" href="/static/css/common.css" />
+  <link rel="stylesheet" href="/static/css/skills-list.css" />
+  <title>Skills — talkk.ai</title>
+  <script>(function(){var t=localStorage.getItem('talkk-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <script src="/static/nav.js"></script>
+
+  <div class="page-header">
+    <h1>Skills</h1>
+    <div style="display:flex;gap:10px;align-items:center">
+      <button class="btn-ai" onclick="openGenerateModal()">✦ Generate with AI</button>
+      <a href="/skills/builder" class="btn-new">+ New Skill</a>
+    </div>
+  </div>
+
+  <!-- Generate modal -->
+  <div class="overlay" id="genModal">
+    <div class="modal">
+      <h2>Generate Skill with AI</h2>
+      <p>Describe what the skill should do. Include any API URLs, parameters, or response fields you want used.</p>
+      <textarea id="genPrompt" placeholder="e.g. Check order status by calling GET https://api.example.com/orders/{order_id} — return the order status and estimated delivery date"></textarea>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeGenerateModal()">Cancel</button>
+        <button class="btn-generate" id="genBtn" onclick="generateSkill()">Generate</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid" id="grid">
+    <div class="empty"><div class="empty-icon">⚡</div>Loading...</div>
+  </div>
+
+  <script>
+    let skills = [];
+
+    async function load() {
+      const r = await fetch('/api/skills');
+      skills = await r.json();
+      render();
+    }
+
+    function render() {
+      const grid = document.getElementById('grid');
+      if (!skills.length) {
+        grid.innerHTML = '<div class="empty"><div class="empty-icon">⚡</div>No skills yet — create one to get started.</div>';
+        return;
+      }
+      grid.innerHTML = skills.map(s => {
+        const trigger = (s.nodes || []).find(n => n.type === 'trigger');
+        const toolName = trigger?.data?.toolName || '';
+        const desc = trigger?.data?.description || '';
+        const nodeCount = (s.nodes || []).length;
+        const nodeTypes = [...new Set((s.nodes || []).map(n => n.type))].filter(t => t !== 'trigger').join(', ');
+        return `
+          <div class="skill-card">
+            <div class="card-top">
+              <div class="skill-name">${esc(s.name)}</div>
+              ${toolName ? `<span class="tool-pill">⚡ ${esc(toolName)}</span>` : ''}
+            </div>
+            ${desc ? `<div class="skill-meta">${esc(desc.slice(0,100))}${desc.length>100?'…':''}</div>` : ''}
+            <div class="skill-nodes">${nodeCount} node${nodeCount!==1?'s':''}${nodeTypes ? ' · ' + nodeTypes : ''}</div>
+            <div class="card-actions">
+              <button class="btn-sm" onclick="editSkill('${s._id}')">Edit</button>
+              <button class="btn-sm danger" onclick="deleteSkill('${s._id}', '${esc(s.name)}')">Delete</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function editSkill(id) {
+      window.location.href = '/skills/builder?id=' + id;
+    }
+
+    async function deleteSkill(id, name) {
+      if (!confirm(`Delete skill "${name}"?`)) return;
+      await fetch(`/api/skills/${id}`, { method: 'DELETE' });
+      await load();
+    }
+
+    function esc(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function openGenerateModal() {
+      document.getElementById('genModal').classList.add('open');
+      document.getElementById('genPrompt').focus();
+    }
+
+    function closeGenerateModal() {
+      document.getElementById('genModal').classList.remove('open');
+      document.getElementById('genPrompt').value = '';
+    }
+
+    document.getElementById('genModal').addEventListener('click', function(e) {
+      if (e.target === this) closeGenerateModal();
+    });
+
+    async function generateSkill() {
+      const prompt = document.getElementById('genPrompt').value.trim();
+      if (!prompt) { document.getElementById('genPrompt').focus(); return; }
+      const btn = document.getElementById('genBtn');
+      btn.textContent = 'Generating…'; btn.disabled = true;
+      try {
+        const r = await fetch('/api/skills/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt })
+        });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          alert('Generation failed: ' + (err.detail || r.status));
+          return;
+        }
+        const skill = await r.json();
+        closeGenerateModal();
+        window.location.href = '/skills/builder?id=' + skill._id;
+      } catch (e) {
+        alert('Error: ' + e.message);
+      } finally {
+        btn.textContent = 'Generate'; btn.disabled = false;
+      }
+    }
+
+    load();
+
+  </script>
+  <script src="/static/footer.js"></script>
+  <script src="/static/auth-guard.js"></script>
+</body>
+</html>

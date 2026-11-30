@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/nav.css" />
+  <link rel="stylesheet" href="/static/css/footer.css" />
+  <link rel="stylesheet" href="/static/css/common.css" />
+  <link rel="stylesheet" href="/static/css/impl-guide.css" />
+  <title>Implementation Guide — talkk.ai</title>
+  <script>(function(){var t=localStorage.getItem('talkk-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <script src="/static/nav.js"></script>
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="hero-badge">Implementation Guide</div>
+    <h1>Getting Started with talkk.ai</h1>
+    <p>A step-by-step guide for implementation teams. No coding required — just follow the steps to set up your AI voice assistant.</p>
+    <div class="hero-links">
+      <a href="/agents" class="hero-link primary">Open Assistants</a>
+      <a href="/skills" class="hero-link">Browse Skills</a>
+      <a href="/dial" class="hero-link">Place a Call</a>
+      <a href="/reports" class="hero-link">View Reports</a>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- Quick nav -->
+    <div class="nav-pills">
+      <a href="#concepts"  class="nav-pill">What is talkk.ai?</a>
+      <a href="#assistant" class="nav-pill">Create Assistant</a>
+      <a href="#skills"    class="nav-pill">Build Skills</a>
+      <a href="#call"      class="nav-pill">Make a Call</a>
+      <a href="#inbound"   class="nav-pill">Inbound Calls</a>
+      <a href="#reports"   class="nav-pill">Reports</a>
+      <a href="#voices"    class="nav-pill">Voices</a>
+      <a href="#faq"       class="nav-pill">FAQ</a>
+    </div>
+
+    <!-- TOC -->
+    <div class="toc">
+      <div class="toc-title">Table of Contents</div>
+      <div class="toc-grid">
+        <a href="#concepts"  class="toc-item"><span class="toc-num">01</span> What is talkk.ai?</a>
+        <a href="#assistant" class="toc-item"><span class="toc-num">02</span> Create an AI Assistant</a>
+        <a href="#skills"    class="toc-item"><span class="toc-num">03</span> Build a Skill</a>
+        <a href="#call"      class="toc-item"><span class="toc-num">04</span> Make an Outbound Call</a>
+        <a href="#inbound"   class="toc-item"><span class="toc-num">05</span> Receive Inbound Calls</a>
+        <a href="#reports"   class="toc-item"><span class="toc-num">06</span> Reports &amp; Transcripts</a>
+        <a href="#voices"    class="toc-item"><span class="toc-num">07</span> Available Voices</a>
+        <a href="#faq"       class="toc-item"><span class="toc-num">08</span> FAQ</a>
+      </div>
+    </div>
+
+    <!-- 01 Concepts -->
+    <div class="section" id="concepts">
+      <div class="section-header">
+        <div class="step-circle">01</div>
+        <div>
+          <div class="section-title">What is talkk.ai?</div>
+          <div class="section-sub">Understand the platform before you begin</div>
+        </div>
+      </div>
+      <p style="font-size:14px;color:var(--text);margin-bottom:20px;line-height:1.7">
+        talkk.ai is a platform that lets you create <strong>AI voice assistants</strong> that can hold real phone conversations.
+        You define the assistant's personality and knowledge, and the platform handles everything else —
+        answering calls, understanding what the caller says, replying naturally, and even fetching live data during the call.
+      </p>
+      <div class="concept-grid">
+        <div class="concept-card">
+          <div class="concept-icon">🤖</div>
+          <div class="concept-name">AI Assistant</div>
+          <div class="concept-desc">The voice persona that talks to callers. You define its name, personality, language, and voice.</div>
+        </div>
+        <div class="concept-card">
+          <div class="concept-icon">⚡</div>
+          <div class="concept-name">Skill</div>
+          <div class="concept-desc">A task the assistant can perform mid-call — like checking a balance, looking up an order, or finding a branch location.</div>
+        </div>
+        <div class="concept-card">
+          <div class="concept-icon">📞</div>
+          <div class="concept-name">Outbound Call</div>
+          <div class="concept-desc">You trigger a call to a customer's number. The AI calls them and starts the conversation.</div>
+        </div>
+        <div class="concept-card">
+          <div class="concept-icon">📲</div>
+          <div class="concept-name">Inbound Call</div>
+          <div class="concept-desc">A customer calls your number. The AI answers automatically and assists them.</div>
+        </div>
+        <div class="concept-card">
+          <div class="concept-icon">📊</div>
+          <div class="concept-name">Reports</div>
+          <div class="concept-desc">After every call, the full conversation transcript and recording are saved for review.</div>
+        </div>
+        <div class="concept-card">
+          <div class="concept-icon">🎙</div>
+          <div class="concept-name">Voice / Speaker</div>
+          <div class="concept-desc">Choose from 40+ Indian and international voices — male and female — for your assistant.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 02 Create assistant -->
+    <div class="section" id="assistant">
+      <div class="section-header">
+        <div class="step-circle">02</div>
+        <div>
+          <div class="section-title">Create an AI Assistant</div>
+          <div class="section-sub">Set up the voice, personality, and instructions for your AI</div>
+        </div>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <div class="step-left"><div class="step-dot">1</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Go to AI Assistants</div>
+            <div class="step-body">
+              <p>Click <strong>AI Assistants</strong> in the navigation, or go to <a href="/agents" style="color:var(--navy);font-weight:600">/agents</a>. You will see all existing assistants as cards.</p>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">2</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Click "+ New Assistant"</div>
+            <div class="step-body">
+              <p>The button is at the top-right of the page. A form will slide open.</p>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">3</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Fill in the Name</div>
+            <div class="step-body">
+              <p>Give your assistant a recognisable name — for example <em>PIHU — PNB Assistant</em> or <em>Priya — Customer Support</em>. This name appears in reports.</p>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">4</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Choose LLM Provider &amp; Model</div>
+            <div class="step-body">
+              <p>Select which AI brain powers this assistant.</p>
+              <div class="ui-box">
+                <div class="ui-label">OpenAI models</div>
+                <strong>GPT-5.4</strong> — latest, most capable<br/>
+                <strong>GPT-5 / GPT-5 mini / GPT-5 nano</strong> — fast &amp; cost-efficient GPT-5 tier<br/>
+                <strong>GPT-4.1 / GPT-4.1 mini / GPT-4.1 nano</strong> — solid, cost-efficient<br/>
+                <strong>GPT-4o / GPT-4o mini</strong> — proven, widely used<br/>
+                <strong>o4-mini / o3 / o3-mini / o1</strong> — reasoning models (slower but more thorough)
+                <div style="margin-top:10px"><div class="ui-label">Anthropic Claude models</div>
+                <strong>Claude Sonnet 4.6</strong> — best balance of speed &amp; quality<br/>
+                <strong>Claude Opus 4.6</strong> — most capable Claude<br/>
+                <strong>Claude Haiku 4.5</strong> — fastest, most economical</div>
+              </div>
+              <div class="tip"><strong>Recommendation for voice:</strong> GPT-4.1 or GPT-5 mini — fast responses, good instruction-following. Avoid reasoning models (o-series) for voice as they add response latency.</div>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">5</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Choose STT Provider &amp; Language</div>
+            <div class="step-body">
+              <p>STT (Speech-to-Text) converts the caller's voice to text. Each provider has different strengths.</p>
+              <div class="ui-box">
+                <div class="ui-label">STT Provider</div>
+                <strong>Sarvam saarika:v2.5</strong> — fastest for Indian languages<br/>
+                <strong>Sarvam saaras:v3</strong> — advanced accuracy for Indian languages<br/>
+                <strong>Deepgram nova-2</strong> — best for English, very low latency<br/>
+                <strong>ElevenLabs Scribe</strong> — high accuracy, multilingual
+                <div style="margin-top:10px"><div class="ui-label">STT Language</div>
+                Set the primary language callers will speak. Leave on <strong>Auto-detect</strong> for mixed-language callers. Sarvam auto-detects Indian languages well; for Deepgram, specifying the language improves accuracy.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">6</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Choose TTS Provider &amp; Voice</div>
+            <div class="step-body">
+              <p>TTS (Text-to-Speech) converts the AI's response to spoken audio. The voice list updates automatically based on the provider you choose.</p>
+              <div class="ui-box">
+                <div class="ui-label">TTS Provider</div>
+                <strong>Sarvam bulbul:v3</strong> — 40+ Indian voices, best for Hindi and Indian languages<br/>
+                <strong>Deepgram Aura-2</strong> — crisp English voices, ultra-low latency<br/>
+                <strong>ElevenLabs</strong> — highly expressive, natural-sounding voices
+              </div>
+              <p style="margin-top:10px">See <a href="#voices" style="color:var(--navy);font-weight:600">Section 07</a> for the full voice list per provider.</p>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">7</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Set an Opening Greeting (Recommended)</div>
+            <div class="step-body">
+              <p>The <strong>Opening Greeting</strong> is the first thing the AI says when a call connects. Setting this is strongly recommended — it plays instantly the moment the callee picks up, without any delay.</p>
+              <div class="ui-box">
+                <div class="ui-label">Example</div>
+                "Hello! I'm Priya from PNB customer support. How can I help you today?"
+              </div>
+              <div class="tip"><strong>Why it matters:</strong> Without a greeting, the AI has to think before speaking, which adds 1–2 seconds of silence at the start of every call. A pre-set greeting is played immediately.</div>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">8</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Write the System Prompt</div>
+            <div class="step-body">
+              <p>This is the most important part. The system prompt tells the AI <strong>who it is</strong>, <strong>what it should and should not do</strong>, and <strong>how it should speak</strong>.</p>
+              <div class="ui-box">
+                <div class="ui-label">Example prompt for a bank assistant</div>
+                "You are PIHU, a helpful voice assistant for Punjab National Bank. You help customers with account enquiries such as balance, transactions, KYC status, and loan details. You do not perform any financial transactions. Speak politely and clearly. Keep answers short and conversational. If you cannot help, direct the customer to their nearest branch or call 1800 180 2222."
+              </div>
+              <div class="tip">
+                <strong>Tip:</strong> After writing a rough prompt, click the <span class="btn-mock btn-outline">✦ Improve with AI</span> button. It will automatically rewrite your prompt to be optimised for voice — adding the right tone, speaking style, and instructions that make the AI sound natural on a phone call.
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">9</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Attach Skills (Optional)</div>
+            <div class="step-body">
+              <p>If you have built any skills (see Section 03), you can attach them here by ticking the checkboxes under <strong>Skills / Tools</strong>. When a caller asks something that triggers a skill, the assistant will use it automatically.</p>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">10</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Save</div>
+            <div class="step-body">
+              <p>Click <span class="btn-mock btn-green">Save</span>. A confirmation message will appear. Your assistant now appears on the Assistants page and is ready to use.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="warn">
+        <strong>Note:</strong> Editing an assistant's prompt or skills will take effect on the next call. Any call already in progress will use the previous settings.
+      </div>
+    </div>
+
+    <!-- 03 Skills -->
+    <div class="section" id="skills">
+      <div class="section-header">
+        <div class="step-circle">03</div>
+        <div>
+          <div class="section-title">Build a Skill</div>
+          <div class="section-sub">Give your assistant the ability to look up live information during a call</div>
+        </div>
+      </div>
+      <p style="font-size:14px;color:var(--text);margin-bottom:20px;line-height:1.7">
+        A <strong>skill</strong> is an action the assistant performs when needed. For example, when a customer asks
+        "What is my account balance?", the assistant calls the <em>get_account_balance</em> skill,
+        which fetches the data and speaks the answer back.
+      </p>
+      <p style="font-size:14px;color:var(--text);margin-bottom:20px;line-height:1.7">
+        Skills are built using a <strong>visual flow builder</strong> — drag and drop blocks, connect them, and configure each one. No coding required for most use cases.
+      </p>
+
+      <div class="flow-visual">
+        <div class="fv-node hl">⚡ Tool Trigger</div>
+        <div class="fv-arrow">&#8594;</div>
+        <div class="fv-node hl">🌐 HTTP Request</div>
+        <div class="fv-arrow">&#8594;</div>
+        <div class="fv-node">⚙ Transform <span style="font-size:10px;font-weight:400">(optional)</span></div>
+        <div class="fv-arrow">&#8594;</div>
+        <div class="fv-node hl">↩ Respond to AI</div>
+      </div>
+
+      <div style="margin-top:24px">
+        <div class="steps">
+          <div class="step">
+            <div class="step-left"><div class="step-dot">1</div><div class="step-line"></div></div>
+            <div class="step-content">
+              <div class="step-title">Open the Skill Builder</div>
+              <div class="step-body">
+                <p>Go to <a href="/skills" style="color:var(--navy);font-weight:600">Skills</a> and click <span class="btn-mock btn-green">+ New Skill</span>. A blank canvas will open.</p>
+              </div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-left"><div class="step-dot">2</div><div class="step-line"></div></div>
+            <div class="step-content">
+              <div class="step-title">Add a Tool Trigger block</div>
+              <div class="step-body">
+                <p>From the left panel, drag <strong>Tool Trigger</strong> onto the canvas. Click it to configure:</p>
+                <div class="ui-box">
+                  <div class="ui-label">Tool Name</div>
+                  A short internal name with no spaces — e.g. <code style="background:var(--card);border:1px solid var(--border);border-radius:4px;padding:1px 6px;font-size:11px;font-family:monospace;color:var(--navy)">get_account_balance</code> or <code style="background:var(--card);border:1px solid var(--border);border-radius:4px;padding:1px 6px;font-size:11px;font-family:monospace;color:var(--navy)">find_nearest_branch</code>
+                  <div style="margin-top:8px"><div class="ui-label">Description</div>
+                  Write clearly what this skill does in plain English. The AI reads this to decide when to use the skill. Example: <em>"Get the account balance for the customer. Use this when the caller asks about their balance or available funds."</em></div>
+                  <div style="margin-top:8px"><div class="ui-label">Parameters</div>
+                  If the caller needs to provide input (e.g. a city name), add a parameter. Click <strong>+ Add Parameter</strong>, enter a name (e.g. <em>city</em>) and type (<em>string</em>).</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-left"><div class="step-dot">3</div><div class="step-line"></div></div>
+            <div class="step-content">
+              <div class="step-title">Add an HTTP Request block (if fetching data)</div>
+              <div class="step-body">
+                <p>Drag <strong>HTTP Request</strong> onto the canvas. Configure the API endpoint your team has provided.</p>
+                <div class="ui-box">
+                  <div class="ui-label">URL</div>
+                  Enter the API URL. Use <code style="font-family:monospace;font-size:11px">&#123;&#123;params.city&#125;&#125;</code> to insert values the caller provided — e.g. <code style="font-family:monospace;font-size:11px">https://api.yourbank.com/branch?city=&#123;&#123;params.city&#125;&#125;</code>
+                  <div style="margin-top:6px"><div class="ui-label">Method</div>Usually GET (fetching data) or POST (submitting data). Ask your tech team which to use.</div>
+                </div>
+                <p style="margin-top:10px">Now <strong>connect</strong> the Trigger to the HTTP block: click the small circle on the right side of the Trigger block and drag it to the left side of the HTTP block.</p>
+              </div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-left"><div class="step-dot">4</div><div class="step-line"></div></div>
+            <div class="step-content">
+              <div class="step-title">Add a Respond to AI block</div>
+              <div class="step-body">
+                <p>Drag <strong>Respond to AI</strong> onto the canvas and connect the HTTP block to it. In the <strong>Response Template</strong>, write what the assistant should say. Use <code style="font-family:monospace;font-size:11px">&#123;&#123;data.fieldName&#125;&#125;</code> to insert values from the API response.</p>
+                <div class="ui-box">
+                  <div class="ui-label">Example template</div>
+                  "Your account balance is rupees &#123;&#123;data.balance&#125;&#125; as of today. Your available balance is rupees &#123;&#123;data.available&#125;&#125;."
+                </div>
+                <div class="tip"><strong>Ask your tech team</strong> for the exact field names from the API response to use in the template.</div>
+              </div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-left"><div class="step-dot">5</div><div class="step-line"></div></div>
+            <div class="step-content">
+              <div class="step-title">Name and Save</div>
+              <div class="step-body">
+                <p>Click the skill name at the top of the page (it says "Untitled Skill") and type a clear name like <em>Account Balance</em> or <em>Nearest Branch Finder</em>. Then click <span class="btn-mock btn-green">Save Skill</span>.</p>
+              </div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-left"><div class="step-dot">6</div><div class="step-line"></div></div>
+            <div class="step-content">
+              <div class="step-title">Attach to an Assistant</div>
+              <div class="step-body">
+                <p>Go to <a href="/agents" style="color:var(--navy);font-weight:600">AI Assistants</a> → Edit your assistant → tick the skill under <strong>Skills / Tools</strong> → Save.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 04 Outbound call -->
+    <div class="section" id="call">
+      <div class="section-header">
+        <div class="step-circle">04</div>
+        <div>
+          <div class="section-title">Make an Outbound Call</div>
+          <div class="section-sub">Trigger the AI to call a customer's phone number</div>
+        </div>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <div class="step-left"><div class="step-dot">1</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Go to Place a Call</div>
+            <div class="step-body"><p>Click <a href="/dial" style="color:var(--navy);font-weight:600">Place a Call</a> in the navigation.</p></div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">2</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Select an AI Assistant</div>
+            <div class="step-body">
+              <p>Choose the assistant from the dropdown. The voice and instructions will be filled in automatically. You can edit them for this specific call if needed.</p>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">3</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Enter the Phone Number</div>
+            <div class="step-body">
+              <p>Select the country code from the dropdown, then type the phone number (digits only — no spaces, dashes, or country code). For example, for an Indian number: select <strong>+91</strong> then type <em>9876543210</em>.</p>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">4</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Place the Call</div>
+            <div class="step-body">
+              <p>Click <span class="btn-mock btn-green">Place Call</span>. The customer's phone will ring within a few seconds. When they answer, the AI greets them immediately and the conversation begins.</p>
+              <div class="tip"><strong>The call ends automatically</strong> if the customer goes silent for 30 seconds after two follow-up prompts, or when the conversation naturally concludes.</div>
+              <div class="ui-box" style="margin-top:10px">
+                <div class="ui-label">Voice, language &amp; provider settings</div>
+                These are all configured on the <strong>AI Assistant</strong> itself — not on the dial screen. To change voice, language, or STT/TTS provider for a call, edit the assistant at <a href="/agents" style="color:var(--navy);font-weight:600">/agents</a>.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 05 Inbound -->
+    <div class="section" id="inbound">
+      <div class="section-header">
+        <div class="step-circle">05</div>
+        <div>
+          <div class="section-title">Receive Inbound Calls</div>
+          <div class="section-sub">Let customers call your number and have the AI answer</div>
+        </div>
+      </div>
+      <p style="font-size:14px;color:var(--text);margin-bottom:16px;line-height:1.7">
+        When inbound calls are configured by your technical team, any call to your designated phone number will be answered automatically by the AI assistant.
+      </p>
+      <div class="ui-box">
+        <div class="ui-label">What happens when a customer calls</div>
+        <ol style="padding-left:16px;display:flex;flex-direction:column;gap:6px;margin-top:4px">
+          <li>Customer dials the number</li>
+          <li>The call is connected to the AI within 1–2 seconds</li>
+          <li>The AI greets the customer and listens</li>
+          <li>The customer can interrupt the AI at any time — just by speaking</li>
+          <li>If a skill is triggered (e.g. "check my balance"), the AI fetches the data and responds</li>
+          <li>When the customer says goodbye, the AI says a farewell and hangs up automatically</li>
+          <li>After the conversation, the transcript and recording are saved in Reports</li>
+        </ol>
+      </div>
+      <div class="warn" style="margin-top:14px">
+        <strong>Setup required:</strong> Inbound calls require a one-time configuration of the phone number webhook by your technical team. Once set up, no further action is needed — the AI handles all calls automatically.
+      </div>
+    </div>
+
+    <!-- 06 Reports -->
+    <div class="section" id="reports">
+      <div class="section-header">
+        <div class="step-circle">06</div>
+        <div>
+          <div class="section-title">Reports &amp; Transcripts</div>
+          <div class="section-sub">Review every call, read transcripts, and listen to recordings</div>
+        </div>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <div class="step-left"><div class="step-dot">1</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Open Reports</div>
+            <div class="step-body"><p>Click <a href="/reports" style="color:var(--navy);font-weight:600">Reports</a> in the navigation. You will see a table of all calls.</p></div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">2</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">Read the call list</div>
+            <div class="step-body">
+              <div class="ui-box">
+                <div class="ui-label">Column guide</div>
+                <strong>Phone Number</strong> — who was called or who called in<br/>
+                <strong>Direction</strong> — Outbound (you called them) or Inbound (they called you)<br/>
+                <strong>Assistant</strong> — which AI assistant handled the call<br/>
+                <strong>Duration</strong> — how long the call lasted<br/>
+                <strong>Status</strong> — Completed, In-Progress, or Initiated<br/>
+                <strong>Date</strong> — when the call happened
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-left"><div class="step-dot">3</div><div class="step-line"></div></div>
+          <div class="step-content">
+            <div class="step-title">View transcript &amp; recording</div>
+            <div class="step-body">
+              <p>Click any row to open the call detail. You will see the <strong>full conversation transcript</strong> (what the AI said and what the customer said), and a link to <strong>listen to the recording</strong> if it was enabled.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 07 Voices -->
+    <div class="section" id="voices">
+      <div class="section-header">
+        <div class="step-circle">07</div>
+        <div>
+          <div class="section-title">Available Voices</div>
+          <div class="section-sub">Choose the right voice for your use case</div>
+        </div>
+      </div>
+      <p style="font-size:14px;color:var(--text);margin-bottom:20px;line-height:1.7">
+        Each assistant can use a different TTS provider. Voices available depend on the provider selected.
+      </p>
+
+      <div style="margin-bottom:24px">
+        <div style="font-size:13px;font-weight:700;color:var(--heading);margin-bottom:12px;text-transform:uppercase;letter-spacing:0.06em">Sarvam bulbul:v3 — Indian Languages</div>
+        <div class="concept-grid">
+          <div class="concept-card">
+            <div class="concept-icon">👩</div>
+            <div class="concept-name">Female (Sarvam)</div>
+            <div class="concept-desc" style="line-height:1.8">
+              Priya · Ritu · Neha · Pooja · Simran · Kavya · Ishita · Shreya · Tanya · Shruti · Suhani · Kavitha · Roopa · Rupali · Amelia · Sophia
+            </div>
+          </div>
+          <div class="concept-card">
+            <div class="concept-icon">👨</div>
+            <div class="concept-name">Male (Sarvam)</div>
+            <div class="concept-desc" style="line-height:1.8">
+              Rahul · Rohan · Amit · Dev · Varun · Manan · Sumit · Kabir · Aayan · Shubh · Ashutosh · Advait · Aditya · Ratan · Tarun · Sunny · Mani · Gokul · Vijay · Mohit · Rehan · Soham · Anand
+            </div>
+          </div>
+        </div>
+        <div class="tip" style="margin-top:12px">
+          <strong>Recommended for banking/formal use:</strong> Ishita, Kavya, Priya (female) · Rahul, Amit, Kabir (male)<br/>
+          <strong>Recommended for casual/friendly use:</strong> Neha, Simran, Tanya (female) · Dev, Rohan, Varun (male)
+        </div>
+      </div>
+
+      <div style="margin-bottom:24px">
+        <div style="font-size:13px;font-weight:700;color:var(--heading);margin-bottom:12px;text-transform:uppercase;letter-spacing:0.06em">Deepgram Aura-2 — English, Ultra-Low Latency</div>
+        <div class="concept-grid">
+          <div class="concept-card">
+            <div class="concept-icon">👩</div>
+            <div class="concept-name">Female (Deepgram)</div>
+            <div class="concept-desc" style="line-height:1.8">
+              Helena · Thalia · Andromeda · Clio · Delia · Electra · Harmonia · Amalthea
+            </div>
+          </div>
+          <div class="concept-card">
+            <div class="concept-icon">👨</div>
+            <div class="concept-name">Male (Deepgram)</div>
+            <div class="concept-desc" style="line-height:1.8">
+              Odysseus · Orion · Orpheus · Aries · Zeus · Apollo
+            </div>
+          </div>
+        </div>
+        <div class="tip" style="margin-top:12px">Best for English-only assistants where response speed is critical.</div>
+      </div>
+
+      <div>
+        <div style="font-size:13px;font-weight:700;color:var(--heading);margin-bottom:12px;text-transform:uppercase;letter-spacing:0.06em">ElevenLabs — Expressive, Natural</div>
+        <div class="concept-grid">
+          <div class="concept-card">
+            <div class="concept-icon">👩</div>
+            <div class="concept-name">Female (ElevenLabs)</div>
+            <div class="concept-desc" style="line-height:1.8">
+              Rachel · Domi · Bella · Elli · Dorothy · Lily
+            </div>
+          </div>
+          <div class="concept-card">
+            <div class="concept-icon">👨</div>
+            <div class="concept-name">Male (ElevenLabs)</div>
+            <div class="concept-desc" style="line-height:1.8">
+              Antoni · Adam · Josh · Arnold · Sam · Callum
+            </div>
+          </div>
+        </div>
+        <div class="tip" style="margin-top:12px">Best for highly expressive, natural-sounding English conversations.</div>
+      </div>
+    </div>
+
+    <hr />
+
+    <!-- 08 FAQ -->
+    <div class="section" id="faq">
+      <div class="section-header">
+        <div class="step-circle">08</div>
+        <div>
+          <div class="section-title">Frequently Asked Questions</div>
+          <div class="section-sub">Common questions from implementation teams</div>
+        </div>
+      </div>
+      <div class="faq">
+        <div class="faq-item">
+          <div class="faq-q" onclick="toggleFaq(this)">Can the AI speak in Hindi or regional languages? <span class="faq-chevron">&#9660;</span></div>
+          <div class="faq-a">Yes. The STT language is configured on the <strong>AI Assistant</strong> (at <a href="/agents" style="color:var(--navy);font-weight:600">/agents</a> → Edit → STT Language). Options include Hindi, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Odia, and English India. Leaving it on <strong>Auto-detect</strong> lets Sarvam.ai identify the language per utterance automatically — recommended for mixed-language callers. The language the AI responds in depends on your system prompt instructions.</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q" onclick="toggleFaq(this)">What happens if the AI doesn't know the answer? <span class="faq-chevron">&#9660;</span></div>
+          <div class="faq-a">The AI will respond based on its system prompt instructions. You should include a fallback instruction in the prompt — for example: "If you cannot help the customer, politely inform them and direct them to the helpline number."</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q" onclick="toggleFaq(this)">Can the AI transfer the call to a human agent? <span class="faq-chevron">&#9660;</span></div>
+          <div class="faq-a">Call transfer to a live agent is not available in the current version. As a workaround, you can instruct the AI to provide a callback number or tell the customer to call a specific helpline.</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q" onclick="toggleFaq(this)">How do I update the information the AI gives? <span class="faq-chevron">&#9660;</span></div>
+          <div class="faq-a">If the AI is reading from a live API (via a Skill), the information is always up to date — no changes needed on talkk.ai. If the AI is giving fixed information from the system prompt, simply edit the assistant's prompt and save.</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q" onclick="toggleFaq(this)">Can the AI make financial transactions? <span class="faq-chevron">&#9660;</span></div>
+          <div class="faq-a">The platform is designed for informational and non-financial interactions. You can explicitly instruct the AI in the system prompt to refuse all financial transaction requests and redirect the customer to a branch or human agent.</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q" onclick="toggleFaq(this)">What is the maximum call duration? <span class="faq-chevron">&#9660;</span></div>
+          <div class="faq-a">There is no hard limit set by the platform. Calls end in two ways: (1) the customer says goodbye — the AI detects the intent, says a farewell, and hangs up automatically; (2) the customer goes silent for 30 seconds after two follow-up prompts. Normal conversations typically last 2–5 minutes.</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q" onclick="toggleFaq(this)">Can I use the same assistant for both inbound and outbound calls? <span class="faq-chevron">&#9660;</span></div>
+          <div class="faq-a">Yes. When placing an outbound call, select the assistant from the dropdown. For inbound calls, the default assistant is configured by the technical team at the phone number level.</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q" onclick="toggleFaq(this)">Can the AI be interrupted mid-sentence? <span class="faq-chevron">&#9660;</span></div>
+          <div class="faq-a">Yes — this is called barge-in. If the caller speaks while the AI is talking, the AI stops immediately and listens. This makes conversations feel natural and responsive.</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q" onclick="toggleFaq(this)">Where are call recordings stored? <span class="faq-chevron">&#9660;</span></div>
+          <div class="faq-a">Call recordings are stored securely by Twilio (the telephony provider) and linked in the Reports section. Your technical team can configure recording retention and access policies in Twilio's settings.</div>
+        </div>
+        <div class="faq-item">
+          <div class="faq-q" onclick="toggleFaq(this)">Something is not working — who do I contact? <span class="faq-chevron">&#9660;</span></div>
+          <div class="faq-a">First, check the Health Check page at /check.html to see if all services are running. If services show errors, contact your technical team. For platform-level issues, escalate to the talkk.ai support team.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    function toggleFaq(el) {
+      el.parentElement.classList.toggle('open');
+    }
+
+  </script>
+  <script src="/static/footer.js"></script>
+  <script src="/static/auth-guard.js"></script>
+</body>
+</html>

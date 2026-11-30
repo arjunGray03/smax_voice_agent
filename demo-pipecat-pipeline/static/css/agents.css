@@ -1,0 +1,115 @@
+/* 2×2 button grid on agent cards */
+.card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-skill {
+  background: none; border: 1.5px solid var(--border); color: var(--heading);
+  border-radius: 8px; padding: 9px 18px;
+  font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none;
+  transition: border-color 0.15s;
+  display: inline-flex; align-items: center;
+}
+.btn-skill:hover { border-color: var(--navy); color: var(--navy); }
+
+.grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 16px; max-width: 1040px; margin: 0 auto; padding: 0 24px 48px;
+}
+
+.agent-card {
+  background: var(--card); border: 1.5px solid var(--border);
+  border-radius: 12px; padding: 22px;
+  display: flex; flex-direction: column; gap: 12px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.agent-card:hover { border-color: var(--navy); box-shadow: 0 4px 20px rgba(19, 81, 126, 0.1); }
+[data-theme="dark"] .agent-card:hover { box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3); }
+
+
+.agent-speaker {
+  display: inline-block; font-size: 10px; font-weight: 700;
+  color: var(--navy); text-transform: uppercase; letter-spacing: 0.08em;
+  background: var(--green); border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+}
+
+.agent-prompt {
+  font-size: 12px; color: var(--muted); line-height: 1.55;
+  overflow: hidden; display: -webkit-box;
+  -webkit-line-clamp: 3; -webkit-box-orient: vertical; flex: 1;
+}
+
+.modal-body { display: flex; flex-direction: column; gap: 16px; }
+
+.btn-improve {
+  background: none; border: 1.5px solid var(--navy); color: var(--navy);
+  border-radius: 6px; padding: 4px 12px; font-size: 11px; font-weight: 700;
+  cursor: pointer; font-family: inherit; transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+.btn-improve:hover:not(:disabled) { background: var(--navy); color: #fff; }
+[data-theme="dark"] .btn-improve { border-color: var(--green); color: var(--green); }
+[data-theme="dark"] .btn-improve:hover:not(:disabled) { background: var(--green); color: var(--navy); }
+.btn-improve:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.skill-check-row {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-radius: 7px; padding: 7px 10px; cursor: pointer;
+  transition: border-color 0.12s;
+}
+.skill-check-row:hover { border-color: var(--navy); }
+.skill-check-row input[type=checkbox] { accent-color: var(--navy); width: 14px; height: 14px; flex-shrink: 0; }
+.skill-check-label { font-size: 12px; font-weight: 600; color: var(--heading); }
+.skill-check-desc { font-size: 10px; color: var(--muted); margin-top: 1px; }
+
+.voice-row { display: flex; gap: 8px; align-items: center; }
+.voice-row select { flex: 1; }
+.btn-preview {
+  flex-shrink: 0; height: 38px; padding: 0 14px;
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-radius: 8px; color: var(--heading); font-size: 13px;
+  cursor: pointer; transition: border-color 0.15s, background 0.15s;
+  white-space: nowrap; display: flex; align-items: center; gap: 5px;
+}
+.btn-preview:hover { border-color: var(--navy); }
+.btn-preview.playing { border-color: var(--green); color: var(--navy); background: var(--green); }
+.btn-preview:disabled { opacity: 0.5; cursor: wait; }
+
+/* Agent card header */
+.card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.agent-name { font-weight: 700; font-size: 15px; color: var(--heading); flex: 1; }
+
+/* Engine mode selector cards */
+.engine-mode-cards {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px;
+}
+.engine-card {
+  border: 1.5px solid var(--border); border-radius: 10px; padding: 12px 16px;
+  cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s;
+  text-align: center; user-select: none;
+}
+.engine-card:hover { border-color: var(--navy); }
+.engine-card.active {
+  border-color: var(--navy); box-shadow: 0 0 0 2px rgba(19,81,126,0.15);
+  background: var(--surface);
+}
+.engine-card-title { font-size: 14px; font-weight: 700; color: var(--heading); }
+.engine-card-badge {
+  display: inline-block; font-size: 10px; font-weight: 600; letter-spacing: 0.3px;
+  padding: 2px 7px; border-radius: 4px; margin: 4px 0 2px;
+  background: var(--border); color: var(--muted);
+}
+.engine-card.active .engine-card-badge { background: var(--navy); color: #fff; }
+.engine-card-sub { font-size: 10px; color: var(--muted); }
+
+/* Engine mode badge on agent cards */
+.engine-badge {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
+  padding: 2px 8px; border-radius: 5px; flex-shrink: 0;
+}
+.engine-badge.realtime { background: var(--navy); color: #fff; }
+.engine-badge.pipeline { background: var(--border); color: var(--muted); }
+.engine-badge.livekit  { background: #e8f5e9; color: #2e7d32; }

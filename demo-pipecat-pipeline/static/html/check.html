@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/nav.css" />
+  <link rel="stylesheet" href="/static/css/footer.css" />
+  <link rel="stylesheet" href="/static/css/common.css" />
+  <link rel="stylesheet" href="/static/css/check.css" />
+  <title>Health — talkk.ai</title>
+  <script>(function(){var t=localStorage.getItem('talkk-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+</head>
+<body>
+  <script src="/static/nav.js"></script>
+
+  <div class="page">
+    <div class="card">
+      <h1>Health Check</h1>
+      <div class="checks">
+        <div class="check-row"><div><div class="check-label">API Server</div><div class="check-sub">GET /health</div></div><span class="badge pending" id="badge-api"><span class="dot spin"></span> checking</span></div>
+        <div class="check-row"><div><div class="check-label">Sarvam.ai STT</div><div class="check-sub">Speech-to-text reachability</div></div><span class="badge pending" id="badge-sarvam"><span class="dot spin"></span> checking</span></div>
+        <div class="check-row"><div><div class="check-label">Sarvam.ai TTS</div><div class="check-sub">Text-to-speech reachability</div></div><span class="badge pending" id="badge-sarvam-tts"><span class="dot spin"></span> checking</span></div>
+        <div class="check-row"><div><div class="check-label">Twilio API</div><div class="check-sub">api.twilio.com reachability</div></div><span class="badge pending" id="badge-twilio"><span class="dot spin"></span> checking</span></div>
+      </div>
+      <div class="footer">
+        <span class="last-checked" id="lastChecked">Checking...</span>
+        <button class="refresh" id="refreshBtn" onclick="runChecks()">Refresh</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function setBadge(id,status,text){const el=document.getElementById("badge-"+id);el.className="badge "+status;el.innerHTML=`<span class="dot${status==="pending"?" spin":""}"></span> ${text}`;}
+    function setPending(id){setBadge(id,"pending","checking");}
+    async function checkApi(){try{const r=await fetch("/health");const d=await r.json();setBadge("api",r.ok&&d.status==="ok"?"ok":"fail",r.ok?"ok":`${r.status}`);}catch{setBadge("api","fail","unreachable");}}
+    async function checkSarvamStt(){try{const r=await fetch("/check/probe/sarvam-stt");setBadge("sarvam",r.ok?"ok":"fail",r.ok?"reachable":`${r.status}`);}catch{setBadge("sarvam","fail","error");}}
+    async function checkSarvamTts(){try{const r=await fetch("/check/probe/sarvam-tts");setBadge("sarvam-tts",r.ok?"ok":"fail",r.ok?"reachable":`${r.status}`);}catch{setBadge("sarvam-tts","fail","error");}}
+    async function checkTwilio(){try{const r=await fetch("/check/probe/twilio");setBadge("twilio",r.ok?"ok":"fail",r.ok?"reachable":`${r.status}`);}catch{setBadge("twilio","fail","error");}}
+    async function runChecks(){
+      document.getElementById("refreshBtn").disabled=true;
+      document.getElementById("lastChecked").textContent="Checking...";
+      ["api","sarvam","sarvam-tts","twilio"].forEach(setPending);
+      await Promise.all([checkApi(),checkSarvamStt(),checkSarvamTts(),checkTwilio()]);
+      document.getElementById("lastChecked").textContent=`Last checked: ${new Date().toLocaleTimeString()}`;
+      document.getElementById("refreshBtn").disabled=false;
+    }
+    runChecks();
+
+  </script>
+  <script src="/static/footer.js"></script>
+  <script src="/static/auth-guard.js"></script>
+</body>
+</html>

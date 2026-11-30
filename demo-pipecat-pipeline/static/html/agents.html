@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/nav.css" />
+  <link rel="stylesheet" href="/static/css/footer.css" />
+  <link rel="stylesheet" href="/static/css/common.css" />
+  <link rel="stylesheet" href="/static/css/agents.css" />
+  <title>Assistants — talkk.ai</title>
+  <script>(function(){var t=localStorage.getItem('talkk-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+  <style>
+    /* ── LiveKit test modal ─────────────────────────────────── */
+    #lkModal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.5);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+    #lkModal.open { display: flex; }
+    .lk-panel {
+      background: var(--bg, #fff);
+      border: 1px solid var(--border, #d1dde8);
+      border-radius: 20px;
+      padding: 40px 36px 32px;
+      width: 360px;
+      text-align: center;
+      box-shadow: 0 8px 40px rgba(19,81,126,.15);
+    }
+    .lk-panel h2 { font-size: 18px; font-weight: 700; color: var(--text, #0d1a26); margin-bottom: 4px; }
+    .lk-panel .lk-agent-name { font-size: 13px; color: var(--text-muted, #5a7a96); margin-bottom: 28px; }
+    /* Orb */
+    .lk-orb {
+      width: 96px; height: 96px; border-radius: 50%; margin: 0 auto 24px;
+      background: radial-gradient(circle at 40% 38%, #5ba8f5, rgb(19,81,126));
+      box-shadow: 0 0 0 0 rgba(19,81,126,.35);
+      transition: transform .2s;
+    }
+    .lk-orb.speaking {
+      animation: lk-pulse 0.8s ease-in-out infinite alternate;
+    }
+    .lk-orb.thinking {
+      animation: lk-spin-glow 1.5s linear infinite;
+    }
+    @keyframes lk-pulse {
+      0%   { box-shadow: 0 0 0 0 rgba(19,81,126,.4); transform: scale(1); }
+      100% { box-shadow: 0 0 0 18px rgba(19,81,126,0); transform: scale(1.08); }
+    }
+    @keyframes lk-spin-glow {
+      0%   { box-shadow: 0 0 8px 4px rgba(91,168,245,.3); }
+      50%  { box-shadow: 0 0 22px 8px rgba(19,81,126,.45); }
+      100% { box-shadow: 0 0 8px 4px rgba(91,168,245,.3); }
+    }
+    .lk-status {
+      font-size: 14px; font-weight: 600;
+      color: rgb(19,81,126);
+      margin-bottom: 28px;
+      min-height: 20px;
+    }
+    .lk-controls { display: flex; gap: 12px; justify-content: center; }
+    .lk-btn {
+      padding: 10px 22px;
+      border-radius: 10px;
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    .lk-btn:disabled { opacity: .45; cursor: default; }
+    .lk-btn.mic  { background: var(--bg-secondary, #f0f5fb); color: var(--text, #0d1a26); border: 1px solid var(--border, #d1dde8); }
+    .lk-btn.mic.muted { background: #fce8e8; color: #c0392b; border-color: #f5c6c6; }
+    .lk-btn.end  { background: #e74c3c; color: #fff; }
+    .lk-btn.end:hover { opacity: .85; }
+    .lk-error { font-size: 13px; color: #c0392b; margin-top: 16px; display: none; }
+    /* livekit engine badge */
+    .engine-badge.livekit          { background: #e8f5e9; color: #2e7d32; }
+    .engine-badge.livekit_realtime { background: #ede9fe; color: #6d28d9; }
+  </style>
+</head>
+<body>
+  <script src="/static/nav.js"></script>
+
+  <div class="page-header">
+    <h1>AI Assistants</h1>
+    <div style="display:flex;gap:10px;align-items:center;">
+      <a href="/skills" class="btn-skill">⚡ Skills</a>
+      <a href="/agents/new" class="btn-new" style="text-decoration:none">+ New Assistant</a>
+    </div>
+  </div>
+
+  <div class="grid" id="grid"><div class="empty">Loading...</div></div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- ── LiveKit browser test modal ─────────────────────────── -->
+  <div id="lkModal">
+    <div class="lk-panel">
+      <h2>Live Test</h2>
+      <div class="lk-agent-name" id="lkAgentName"></div>
+      <div class="lk-orb" id="lkOrb"></div>
+      <div class="lk-status" id="lkStatusText">Connecting…</div>
+      <div class="lk-controls">
+        <button class="lk-btn mic" id="lkMicBtn" onclick="lkToggleMic()" disabled>🎤 Mic On</button>
+        <button class="lk-btn end" onclick="lkEnd()">End</button>
+      </div>
+      <div class="lk-error" id="lkError"></div>
+    </div>
+  </div>
+
+  <script>
+    let agents = [];
+
+    async function loadAgents() {
+      const r = await fetch('/api/agents');
+      agents = await r.json(); render();
+    }
+
+    function render() {
+      const grid = document.getElementById('grid');
+      if (!agents.length) { grid.innerHTML = '<div class="empty">No assistants yet — create one to get started.</div>'; return; }
+      grid.innerHTML = agents.map(a => {
+        const mode = a.engine_mode || 'pipeline';
+        const badge = mode === 'realtime'
+          ? '<span class="engine-badge realtime">Realtime</span>'
+          : mode === 'livekit'
+            ? '<span class="engine-badge livekit">LiveKit</span>'
+            : mode === 'livekit_realtime'
+              ? '<span class="engine-badge livekit_realtime">LK Realtime</span>'
+              : '<span class="engine-badge pipeline">Pipeline</span>';
+        const isLk = mode === 'livekit' || mode === 'livekit_realtime';
+        const testBtn = isLk
+          ? `<button class="btn-sm" onclick="lkStartTest('${a._id}','${esc(a.name)}')">Test</button>`
+          : `<a class="btn-sm" href="/test?agent=${a._id}" style="text-align:center;text-decoration:none;">Test</a>`;
+        return `
+        <div class="agent-card">
+          <div class="card-top">
+            <div class="agent-name">${esc(a.name)}</div>
+            ${badge}
+          </div>
+          <div class="agent-prompt">${esc(a.prompt)}</div>
+          <div class="card-actions">
+            <button class="btn-sm" onclick="window.location='/agents/${a._id}/edit'">Edit</button>
+            ${testBtn}
+            <button class="btn-sm" onclick="cloneAgent('${a._id}')">Clone</button>
+            <button class="btn-sm danger" onclick="deleteAgent('${a._id}','${esc(a.name)}')">Delete</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    // ── LiveKit browser test session ─────────────────────────────────────────
+
+    const LK = window.LivekitClient;
+    let _lkRoom = null;
+    let _lkMicEnabled = true;
+
+    function lkSetStatus(text, orbClass) {
+      document.getElementById('lkStatusText').textContent = text;
+      const orb = document.getElementById('lkOrb');
+      orb.className = 'lk-orb' + (orbClass ? ' ' + orbClass : '');
+    }
+
+    function lkShowError(msg) {
+      const el = document.getElementById('lkError');
+      el.textContent = msg;
+      el.style.display = 'block';
+    }
+
+    function _applyAgentState(state) {
+      if (!state) return;
+      if (state === 'speaking')        lkSetStatus('Agent speaking…', 'speaking');
+      else if (state === 'thinking')   lkSetStatus('Agent thinking…', 'thinking');
+      else if (state === 'listening')  lkSetStatus('Listening…', '');
+      else if (state === 'initializing') lkSetStatus('Agent initializing…', '');
+      else                             lkSetStatus(state, '');
+    }
+
+    async function lkStartTest(agentId, agentName) {
+      // Clean up any previous session before starting a new one
+      if (_lkRoom) { try { await _lkRoom.disconnect(); } catch {} _lkRoom = null; }
+
+      // Reset modal state
+      document.getElementById('lkAgentName').textContent = agentName;
+      document.getElementById('lkMicBtn').disabled = true;
+      document.getElementById('lkMicBtn').textContent = '🎤 Mic On';
+      document.getElementById('lkMicBtn').className = 'lk-btn mic';
+      document.getElementById('lkError').style.display = 'none';
+      lkSetStatus('Connecting…', '');
+      document.getElementById('lkModal').classList.add('open');
+      _lkMicEnabled = true;
+
+      try {
+        // Step 1 — capture mic before connecting so the track is ready immediately
+        // when the agent session starts. This prevents the "Input shorter by N samples"
+        // silence that occurs when permission is requested after connect.
+        lkSetStatus('Requesting microphone…', '');
+        let _localAudioTrack;
+        try {
+          _localAudioTrack = await LK.createLocalAudioTrack({
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          });
+        } catch (micErr) {
+          throw new Error(`Mic denied: ${micErr.message}`);
+        }
+
+        // Step 2 — dispatch agent + get token
+        lkSetStatus('Connecting…', '');
+        const res = await fetch(`/api/livekit/agent/${agentId}/test`, { method: 'POST' });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          _localAudioTrack.stop();
+          throw new Error(d.detail || `HTTP ${res.status}`);
+        }
+        const { token, livekit_url } = await res.json();
+
+        // Step 3 — connect and publish pre-captured track
+        const room = new LK.Room({ adaptiveStream: true, dynacast: true });
+        _lkRoom = room;
+
+        // Agent state is published as participant attributes by livekit-agents SDK.
+        // Key: 'lk.agent.state', values: initializing / listening / thinking / speaking
+        room.on(LK.RoomEvent.ParticipantAttributesChanged, (changedAttrs, participant) => {
+          if ('lk.agent.state' in changedAttrs) {
+            _applyAgentState(participant.attributes['lk.agent.state']);
+          }
+        });
+
+        // Fallback for older SDK versions that publish via data channel
+        room.on(LK.RoomEvent.DataReceived, (payload, _p, _k, topic) => {
+          if (topic !== 'lk-agent-state') return;
+          try {
+            const { state } = JSON.parse(new TextDecoder().decode(payload));
+            _applyAgentState(state);
+          } catch {}
+        });
+
+        room.on(LK.RoomEvent.TrackSubscribed, (track) => {
+          if (track.kind === LK.Track.Kind.Audio) {
+            const el = track.attach();
+            el.style.display = 'none';
+            el.dataset.lkTest = '1';
+            document.body.appendChild(el);
+          }
+        });
+        room.on(LK.RoomEvent.TrackUnsubscribed, (track) => {
+          track.detach().forEach(el => el.remove());
+        });
+
+        room.on(LK.RoomEvent.ParticipantConnected, (participant) => {
+          // Pick up state if already set before we subscribed
+          const state = participant.attributes?.['lk.agent.state'];
+          if (state) _applyAgentState(state);
+          else lkSetStatus('Agent connected — listening…', '');
+        });
+
+        room.on(LK.RoomEvent.Disconnected, () => {
+          lkSetStatus('Disconnected', '');
+          document.getElementById('lkMicBtn').disabled = true;
+        });
+
+        await room.connect(livekit_url, token);
+
+        // Check existing remote participants for agent state (agent may have
+        // already joined before we subscribed to events)
+        for (const p of room.remoteParticipants.values()) {
+          const state = p.attributes?.['lk.agent.state'];
+          if (state) { _applyAgentState(state); break; }
+        }
+
+        await room.localParticipant.publishTrack(_localAudioTrack, {
+          source: LK.Track.Source.Microphone,
+        });
+
+        document.getElementById('lkMicBtn').disabled = false;
+        if (!document.getElementById('lkStatusText').textContent ||
+            document.getElementById('lkStatusText').textContent === 'Connecting…') {
+          lkSetStatus('Connected — waiting for agent…', '');
+        }
+
+      } catch (err) {
+        lkShowError(`Error: ${err.message}`);
+        lkSetStatus('Failed to connect', '');
+      }
+    }
+
+    async function lkToggleMic() {
+      if (!_lkRoom) return;
+      _lkMicEnabled = !_lkMicEnabled;
+      // Mute/unmute the existing published track — no new getUserMedia call.
+      // mute() / unmute() take no arguments in LiveKit JS SDK.
+      const pubs = _lkRoom.localParticipant.audioTrackPublications;
+      for (const [, pub] of pubs) {
+        if (pub.track) {
+          if (_lkMicEnabled) await pub.track.unmute();
+          else               await pub.track.mute();
+        }
+      }
+      const btn = document.getElementById('lkMicBtn');
+      btn.textContent = _lkMicEnabled ? '🎤 Mic On' : '🔇 Muted';
+      btn.className = 'lk-btn mic' + (_lkMicEnabled ? '' : ' muted');
+    }
+
+    async function lkEnd() {
+      if (_lkRoom) {
+        await _lkRoom.disconnect();
+        _lkRoom = null;
+      }
+      // Remove any orphaned audio elements from this session
+      document.querySelectorAll('audio[data-lk-test]').forEach(el => el.remove());
+      document.getElementById('lkModal').classList.remove('open');
+      // Reload so the LiveKit badge reflects the engine_mode stamp from the server
+      await loadAgents();
+    }
+
+    // Close modal on backdrop click
+    document.getElementById('lkModal').addEventListener('click', function(e) {
+      if (e.target === this) lkEnd();
+    });
+
+    async function cloneAgent(id) {
+      const agent = agents.find(a => a._id === id);
+      if (!agent) return;
+      const r = await fetch('/api/agents', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          name: agent.name + ' (Copy)',
+          prompt: agent.prompt,
+          speaker: agent.speaker || '',
+          skill_ids: agent.skill_ids || [],
+          stt_provider: agent.stt_provider || 'sarvam:saarika:v2.5',
+          tts_provider: agent.tts_provider || 'sarvam:bulbul:v3',
+          language: agent.language || '',
+          llm_provider: agent.llm_provider || 'openai',
+          llm_model: agent.llm_model || '',
+          greeting: agent.greeting || '',
+          engine_mode: agent.engine_mode || 'pipeline',
+          realtime_model: agent.realtime_model || 'gpt-4o-realtime-preview',
+          realtime_voice: agent.realtime_voice || 'alloy',
+          agent_role: agent.agent_role || '',
+          agent_goal: agent.agent_goal || '',
+          who_speaks_first: agent.who_speaks_first || 'agent',
+          call_recording_enabled: agent.call_recording_enabled !== false,
+          pronunciation_rules: agent.pronunciation_rules || [],
+          dynamic_variables: agent.dynamic_variables || [],
+        }),
+      });
+      if (r.ok) { await loadAgents(); showToast('Assistant cloned'); }
+    }
+
+    async function deleteAgent(id, name) {
+      if (!confirm(`Delete assistant "${name}"?`)) return;
+      await fetch(`/api/agents/${id}`, {method: 'DELETE'});
+      await loadAgents();
+    }
+
+    let _toastTimer = null;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.classList.add('show');
+      if (_toastTimer) clearTimeout(_toastTimer);
+      _toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    loadAgents();
+
+  </script>
+  <script src="/static/footer.js"></script>
+  <script src="/static/auth-guard.js"></script>
+</body>
+</html>

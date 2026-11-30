@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="/static/css/nav.css" />
+  <link rel="stylesheet" href="/static/css/footer.css" />
+  <link rel="stylesheet" href="/static/css/common.css" />
+  <link rel="stylesheet" href="/static/css/dial.css" />
+  <title>Call Manager — talkk.ai</title>
+  <script>(function(){var t=localStorage.getItem('talkk-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+  <style>
+    .provider-toggle {
+      display: flex;
+      gap: 0;
+      border: 1px solid var(--border, #d1dde8);
+      border-radius: 8px;
+      overflow: hidden;
+      width: fit-content;
+      margin-bottom: 20px;
+    }
+    .provider-toggle button {
+      padding: 8px 24px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-muted, #5a7a96);
+      transition: background 0.15s, color 0.15s;
+    }
+    .provider-toggle button.active {
+      background: var(--accent, rgb(19,81,126));
+      color: #fff;
+    }
+    .provider-toggle button:not(.active):hover {
+      background: var(--bg-hover, #f0f5fb);
+    }
+    #variablesSection label { font-size: 13px; font-weight: 600; color: var(--text, #1e3a52); margin-bottom: 8px; display: block; }
+    .var-field-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .var-label { font-size: 13px; font-weight: 500; color: var(--text, #1e3a52); white-space: nowrap; min-width: 110px; flex-shrink: 0; }
+    .var-input {
+      flex: 1; min-width: 0;
+      font-size: 13px; padding: 8px 12px;
+      border: 1.5px solid var(--border, #d1dde8);
+      border-radius: 7px;
+      background: var(--bg, #f8fafc);
+      color: var(--text, #1e3a52);
+      outline: none; transition: border-color 0.15s;
+    }
+    .var-input:focus { border-color: var(--accent, rgb(19,81,126)); }
+    .var-input::placeholder { color: #9ab0c4; font-size: 12px; }
+    .vars-hint { font-size: 11px; color: var(--text-muted, #5a7a96); margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <script src="/static/nav.js"></script>
+
+  <div class="page">
+    <div class="card">
+      <h1>Call Manager</h1>
+      <p class="subtitle">Configure and trigger an outbound AI voice call</p>
+
+      <div class="provider-toggle">
+        <button id="btnPipecat" class="active" onclick="setProvider('pipecat')">Pipecat</button>
+        <button id="btnLivekit" onclick="setProvider('livekit')">LiveKit</button>
+        <button id="btnElevenlabs" onclick="setProvider('elevenlabs')">External Agent</button>
+      </div>
+
+      <div class="form-grid">
+        <div class="field full">
+          <label>AI Assistant</label>
+          <select id="agentSelect" onchange="onAgentChange()"></select>
+          <a href="/agents" class="manage-link">Manage assistants &#8599;</a>
+        </div>
+
+        <div class="field full">
+          <label>Phone Number</label>
+          <div class="phone-row">
+            <select id="countryCode">
+              <option value="+91">🇮🇳 +91</option>
+              <option value="+1">🇺🇸 +1</option>
+              <option value="+44">🇬🇧 +44</option>
+              <option value="+971">🇦🇪 +971</option>
+              <option value="+65">🇸🇬 +65</option>
+              <option value="+61">🇦🇺 +61</option>
+              <option value="+49">🇩🇪 +49</option>
+              <option value="+33">🇫🇷 +33</option>
+              <option value="+81">🇯🇵 +81</option>
+              <option value="+55">🇧🇷 +55</option>
+              <option value="+7">🇷🇺 +7</option>
+              <option value="+86">🇨🇳 +86</option>
+              <option value="+27">🇿🇦 +27</option>
+              <option value="+234">🇳🇬 +234</option>
+            </select>
+            <input type="tel" id="phone" placeholder="Enter phone number" />
+          </div>
+        </div>
+
+        <!-- System prompt shown only for Pipecat -->
+        <div class="field full" id="systemPromptField">
+          <label>System Prompt</label>
+          <textarea id="system_prompt" placeholder="You are a helpful AI voice assistant. Keep responses concise and conversational."></textarea>
+        </div>
+
+        <!-- Input variables — shown for LiveKit agents whose prompt contains {variable} tokens -->
+        <div class="field full" id="variablesSection" style="display:none">
+          <label>Input Variables</label>
+          <div id="variableFields"></div>
+          <div class="vars-hint">These values will be injected into the agent's prompt before the call starts.</div>
+        </div>
+
+        <!-- ElevenLabs dynamic variables — key/value object -->
+        <div class="field full" id="elVarsSection" style="display:none">
+          <label>Dynamic Variables</label>
+          <div id="elVarFields"></div>
+          <button type="button" onclick="addElVar()" style="margin-top:6px;font-size:12px;padding:5px 12px;border:1.5px dashed var(--border,#d1dde8);border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;">+ Add Variable</button>
+          <div class="vars-hint">Passed to the ElevenLabs agent as a key → value object at call start.</div>
+        </div>
+      </div>
+
+      <button class="call-btn" id="callBtn" onclick="triggerCall()">Call Now</button>
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+
+  <script>
+    let _agents = [];
+    let _elAgents = [];
+    let _provider = 'pipecat';
+
+    function _esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function _promptVarKeys(agent) {
+      const text = [agent.prompt, agent.agent_role, agent.agent_goal].filter(Boolean).join(' ');
+      const seen = new Set();
+      const keys = [];
+      for (const m of text.matchAll(/\{(\w+)\}/g)) {
+        if (!seen.has(m[1])) { seen.add(m[1]); keys.push(m[1]); }
+      }
+      return keys;
+    }
+
+    function renderVariableFields(agent) {
+      const section   = document.getElementById('variablesSection');
+      const container = document.getElementById('variableFields');
+      container.innerHTML = '';
+      const isLk = agent && (agent.engine_mode === 'livekit' || agent.engine_mode === 'livekit_realtime');
+      if (!isLk) { section.style.display = 'none'; return; }
+      const keys = _promptVarKeys(agent);
+      if (!keys.length) { section.style.display = 'none'; return; }
+      const defaults = {};
+      (agent.dynamic_variables || []).forEach(v => {
+        if (v && v.name) defaults[v.name.replace(/^\{+|\}+$/g, '')] = v.default || '';
+      });
+      keys.forEach(key => {
+        const row = document.createElement('div');
+        row.className = 'var-field-row';
+        row.innerHTML = `<label class="var-label">${_esc(key)}</label>
+          <input class="var-input" id="var_${_esc(key)}" type="text" value="${_esc(defaults[key] || '')}" placeholder="Enter ${_esc(key)}" />`;
+        container.appendChild(row);
+      });
+      section.style.display = '';
+    }
+
+    // ── Provider toggle ──────────────────────────────────────────────────────
+    function setProvider(p) {
+      _provider = p;
+      document.getElementById('btnPipecat').classList.toggle('active', p === 'pipecat');
+      document.getElementById('btnLivekit').classList.toggle('active', p === 'livekit');
+      document.getElementById('btnElevenlabs').classList.toggle('active', p === 'elevenlabs');
+      document.getElementById('systemPromptField').style.display = p === 'pipecat' ? '' : 'none';
+      document.getElementById('variablesSection').style.display = 'none';
+      document.getElementById('elVarsSection').style.display = 'none';
+      document.getElementById('status').style.display = 'none';
+      renderAgents();
+    }
+
+    // ── Agent list ───────────────────────────────────────────────────────────
+    async function loadAgents() {
+      try {
+        const [r1, r2] = await Promise.all([
+          fetch('/api/agents'),
+          fetch('/api/external-agent/agents'),
+        ]);
+        _agents    = await r1.json();
+        _elAgents  = await r2.json();
+      } catch {}
+      renderAgents();
+    }
+
+    function renderAgents() {
+      const sel = document.getElementById('agentSelect');
+      sel.innerHTML = '';
+
+      let filtered;
+      if (_provider === 'elevenlabs') {
+        filtered = _elAgents;
+      } else if (_provider === 'livekit') {
+        filtered = _agents.filter(a => a.engine_mode === 'livekit' || a.engine_mode === 'livekit_realtime');
+      } else {
+        filtered = _agents.filter(a => !a.engine_mode || (a.engine_mode !== 'livekit' && a.engine_mode !== 'livekit_realtime'));
+      }
+
+      if (!filtered.length) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        const labels = { elevenlabs: 'ElevenLabs', livekit: 'LiveKit', pipecat: 'Pipecat' };
+        opt.textContent = `No ${labels[_provider] || _provider} agents found`;
+        sel.appendChild(opt);
+        return;
+      }
+
+      filtered.forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a._id;
+        opt.textContent = a.name;
+        sel.appendChild(opt);
+      });
+
+      onAgentChange();
+    }
+
+    function onAgentChange() {
+      const id = document.getElementById('agentSelect').value;
+      if (!id) return;
+      const pool  = _provider === 'elevenlabs' ? _elAgents : _agents;
+      const agent = pool.find(a => a._id === id);
+      if (!agent) return;
+      if (_provider === 'pipecat') {
+        document.getElementById('system_prompt').value = agent.prompt || '';
+      }
+      if (_provider === 'elevenlabs') {
+        renderElVarFields(agent);
+      } else {
+        renderVariableFields(agent);
+      }
+    }
+
+    // ── Call trigger ─────────────────────────────────────────────────────────
+    async function triggerCall() {
+      const countryCode = document.getElementById('countryCode').value;
+      const rawPhone = document.getElementById('phone').value.trim();
+      const btn = document.getElementById('callBtn');
+
+      if (!rawPhone) { showStatus('error', 'Please enter a phone number.'); return; }
+      const localNumber = rawPhone.replace(/^0+/, '');
+      if (!/^\d+$/.test(localNumber)) {
+        showStatus('error', 'Phone number must contain digits only.'); return;
+      }
+      const phone = countryCode + localNumber;
+      const agentId = document.getElementById('agentSelect').value;
+      if (!agentId) { showStatus('error', 'Please select an agent.'); return; }
+
+      btn.disabled = true; btn.textContent = 'Calling...';
+      showStatus('info', 'Initiating call...');
+
+      try {
+        if (_provider === 'elevenlabs') {
+          await callElevenLabs(agentId, phone);
+        } else if (_provider === 'livekit') {
+          await callLiveKit(agentId, phone);
+        } else {
+          await callPipecat(agentId, phone);
+        }
+      } catch (err) {
+        showStatus('error', `Network error: ${err.message}`);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Call Now';
+      }
+    }
+
+    async function callPipecat(agentId, phone) {
+      const system_prompt = document.getElementById('system_prompt').value.trim();
+      const agent = _agents.find(a => a._id === agentId);
+      const body = { to: phone, agent_id: agentId };
+      if (system_prompt) body.system_prompt = system_prompt;
+      if (agent?.name) body.agent_name = agent.name;
+
+      const res = await fetch('/calls/outbound/dial', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) showStatus('error', `Error ${res.status}: ${data.detail || JSON.stringify(data)}`);
+      else showStatus('success', `Call initiated to ${data.to}`, `Call SID: ${data.call_sid}`);
+    }
+
+    async function callLiveKit(agentId, phone) {
+      const agent = _agents.find(a => a._id === agentId);
+      const variables = {};
+      if (agent) {
+        _promptVarKeys(agent).forEach(key => {
+          const inp = document.getElementById(`var_${key}`);
+          if (inp) variables[key] = inp.value;
+        });
+      }
+      const res = await fetch(`/api/livekit/agent/${agentId}/call`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone_number: phone, variables }),
+      });
+      const data = await res.json();
+      if (!res.ok) showStatus('error', `Error ${res.status}: ${data.detail || JSON.stringify(data)}`);
+      else showStatus('success', `LiveKit call dispatched to ${data.phone_number}`, `Room: ${data.room_name}`);
+    }
+
+    async function callElevenLabs(agentId, phone) {
+      const dynamic_variables = getElVars();
+      const res = await fetch('/api/external-agent/call', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agent_id: agentId, to_number: phone, dynamic_variables }),
+      });
+      const data = await res.json();
+      if (!res.ok) showStatus('error', `Error ${res.status}: ${data.detail || JSON.stringify(data)}`);
+      else showStatus('success', `ElevenLabs call initiated to ${phone}`, `Call ID: ${data.call_id}`);
+    }
+
+    // ── ElevenLabs key/value variable rows ───────────────────────────────────
+    function renderElVarFields(agent) {
+      const section   = document.getElementById('elVarsSection');
+      const container = document.getElementById('elVarFields');
+      container.innerHTML = '';
+      const vars = (agent.dynamic_variables || []).filter(v => v && v.name);
+      vars.forEach(v => addElVar(v.name, v.default_value ?? v.default ?? ''));
+      section.style.display = '';
+    }
+
+    function addElVar(key, value) {
+      const container = document.getElementById('elVarFields');
+      const row = document.createElement('div');
+      row.className = 'var-field-row';
+      row.innerHTML = `
+        <input class="var-input" data-role="key"   placeholder="variable_key"   value="${_esc(key   ?? '')}" style="flex:1;min-width:0;" />
+        <span style="color:var(--muted);padding:0 4px;font-size:13px">:</span>
+        <input class="var-input" data-role="value" placeholder="value"          value="${_esc(value ?? '')}" style="flex:2;min-width:0;" />
+        <button onclick="this.parentElement.remove()" style="border:none;background:none;color:var(--muted);cursor:pointer;font-size:15px;padding:0 4px;flex-shrink:0">&#x2715;</button>`;
+      container.appendChild(row);
+    }
+
+    function getElVars() {
+      const obj = {};
+      document.querySelectorAll('#elVarFields .var-field-row').forEach(row => {
+        const k = row.querySelector('[data-role=key]').value.trim();
+        const v = row.querySelector('[data-role=value]').value.trim();
+        if (k) obj[k] = v;
+      });
+      return obj;
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+    function showStatus(type, message, detail) {
+      const el = document.getElementById('status');
+      el.className = `status ${type}`; el.style.display = 'block';
+      el.innerHTML = message + (detail ? `<div class="call-info">${detail}</div>` : '');
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    document.getElementById('phone').addEventListener('keydown', e => { if (e.key === 'Enter') triggerCall(); });
+    document.getElementById('countryCode').addEventListener('keydown', e => { if (e.key === 'Enter') triggerCall(); });
+
+    loadAgents();
+  </script>
+  <script src="/static/footer.js"></script>
+  <script src="/static/auth-guard.js"></script>
+</body>
+</html>
